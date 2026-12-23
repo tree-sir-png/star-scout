@@ -207,7 +207,7 @@
         <h4 style="color:#fff;margin-bottom:10px;">添加新账号</h4>
         <div class="form-group"><label>账号备注名</label><input type="text" id="setAccName" placeholder="例如: 我的主账号"></div>
         <div class="form-group"><label>RoxyAI API Key (sk-...)</label><input type="password" id="setApiKey" placeholder="sk-..."></div>
-        <div class="form-group"><label>模型 ID</label><input type="text" id="setModel" value="gpt-6-astra"></div>
+        <div class="form-group"><label>模型 ID</label><input type="text" id="setModel" value="deepseek-flash"></div>
         <button class="btn-scan-side" style="margin:0; width:100%;" id="saveAccBtn">保存并切换至此账号</button>
       </div>
     </div>
@@ -274,7 +274,7 @@ let activeAccId = localStorage.getItem('roxy_active_acc') || null;
 let records = JSON.parse(localStorage.getItem('star_records') || '[]');
 
 if (accounts.length === 0) {
-  accounts.push({ id: 'demo', name: '默认演示账号', key: '', model: 'gpt-6-astra' });
+  accounts.push({ id: 'demo', name: '默认演示账号', key: '', model: 'deepseek-flash' });
   localStorage.setItem('roxy_accounts', JSON.stringify(accounts));
   activeAccId = 'demo'; localStorage.setItem('roxy_active_acc', 'demo');
 }
