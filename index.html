@@ -346,6 +346,22 @@ window.viewImage = function(base64) {
 /* =========================================================
    4. 文本安全过滤
    ========================================================= */
+// 生成一个 UUID v4，作为 RoxyAI 的 x-opencode-session（deepseek-flash 渠道必需）
+function makeSessionId() {
+  try {
+    if (window.crypto && typeof window.crypto.randomUUID === 'function') return window.crypto.randomUUID();
+  } catch (e) {}
+  const hex = '0123456789abcdef';
+  let s = '';
+  for (let i = 0; i < 36; i++) {
+    if (i === 8 || i === 13 || i === 18 || i === 23) { s += '-'; continue; }
+    if (i === 14) { s += '4'; continue; }
+    if (i === 19) { s += hex[(Math.random() * 4 | 0) + 8]; continue; }
+    s += hex[Math.random() * 16 | 0];
+  }
+  return s;
+}
+
 function sanitizeText(text) {
   let clean = text.replace(/(https?:\/\/[^\s]+)|(www\.[^\s]+)/g, '[外部链接已屏蔽]');
   const badWords = ['政治', '军事', '涉政', '涉军', '国家', '政府', '虚假', '谣言'];
@@ -561,16 +577,46 @@ document.getElementById('btnRandomScan').addEventListener('click', async () => {
   const metrics = Array.from({length:5}, () => 60 + Math.floor(Math.random()*35));
   
   try {
-    const res = await fetch('/.netlify/functions/analyze', {
+    // ===== 直连 RoxyAI（OpenAI 兼容中转站），不再依赖任何后端/函数 =====
+    // 说明：RoxyAI 的 deepseek-flash 渠道要求请求头带 x-opencode-session，每次随机生成一个即可。
+    // 注意：API Key 保存在浏览器本地并随请求发送，请勿把带 Key 的页面公开分享给他人。
+    const ROXY_API_BASE = 'https://www.roxyai.online/v1';
+    const DEFAULT_ROXY_MODEL = 'deepseek-flash';
+    const LEGACY_MODELS = ['gpt-6-astra', 'gpt-5.5'];
+    const sessionId = makeSessionId();
+    let model = (acc.model || '').trim() || DEFAULT_ROXY_MODEL;
+    if (LEGACY_MODELS.indexOf(model) !== -1) model = DEFAULT_ROXY_MODEL;
+
+    const prompt =
+      '你是深空天体研判助手，面向天文学家输出简明的研判结论。' +
+      '请根据以下观测数据，用一段话（不超过120字，中文）给出该候选目标的研判结论，' +
+      '先指出主要优势，再指出主要风险，不要输出标题或列表。\n\n' +
+      '目标：' + target.name + '（' + target.sub + '）\n' +
+      '指标：光谱匹配度 ' + metrics[0] + '%，大气特征 ' + metrics[1] +
+      '%，轨道稳定性 ' + metrics[2] + '%，信号强度 ' + metrics[3] +
+      '%，宜居指数 ' + metrics[4] + '%。';
+
+    const res = await fetch(ROXY_API_BASE + '/chat/completions', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': 'Bearer ' + acc.key,
+        'x-opencode-session': sessionId
+      },
       body: JSON.stringify({
-        target: { name: target.name, sub: target.sub },
-        metrics: metrics, apiKey: acc.key, model: acc.model
+        model: model,
+        stream: false,
+        messages: [{ role: 'user', content: prompt }]
       })
     });
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.error || '请求失败');
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || data.error) {
+      const errMsg = (data && data.error && (data.error.message || data.error)) || '';
+      throw new Error('RoxyAI 返回 HTTP ' + res.status + (errMsg ? '：' + errMsg : ''));
+    }
+    const analysisText = (data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content || '').trim();
+    if (!analysisText) throw new Error('RoxyAI 未返回文本内容');
+    data.analysis = analysisText;
     
     const safeText = sanitizeText(data.analysis);
     const now = new Date();
