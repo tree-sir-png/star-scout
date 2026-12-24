@@ -647,6 +647,15 @@ function makeSessionId() {
   return s;
 }
 
+function blobToDataURL(blob) {
+  return new Promise((resolve, reject) => {
+    const fr = new FileReader();
+    fr.onload = () => resolve(fr.result);
+    fr.onerror = reject;
+    fr.readAsDataURL(blob);
+  });
+}
+
 function sanitizeText(text) {
   let clean = text.replace(/(https?:\/\/[^\s]+)|(www\.[^\s]+)/g, '[外部链接已屏蔽]');
   const badWords = ['政治', '军事', '涉政', '涉军', '国家', '政府', '虚假', '谣言'];
@@ -884,6 +893,8 @@ async function callAnalyzeBackend(acc, target, metrics, imageBackground) {
   fd.append('text', target.name + ' ' + (target.sub || ''));
   fd.append('api_key', acc.key || '');
   if (imageBackground) fd.append('image', imageBackground, 'page.jpg');
+  // 页面截图（base64）仅供后端 LCMD-CE 使用；RoxyAI 只收文本
+  if (window.LAST_SCREENSHOT) fd.append('image_base64', window.LAST_SCREENSHOT);
   const res = await fetch('/api/analyze_parallel', { method: 'POST', body: fd });
   if (!res.ok) throw new Error('后端并行接口 HTTP ' + res.status);
   return await res.json();
@@ -996,9 +1007,14 @@ async function scanStar(acc, button) {
     // 任务1：原有 RoxyAI 逻辑（图片永远不传给 RoxyAI，只传文本 prompt）
     // 任务2：本地 LCMD-CE 图文跨模态推理（图片 + 文本 → consistency_score / mislead_risk）
     const starPromptText = buildStarPrompt(target, metrics);
-    const snapshotBlob = await html2canvas(document.body, { backgroundColor: '#040c1a', scale: 1 }).then(c =>
-      new Promise(res => c.toBlob(b => res(b), 'image/jpeg', 0.7))
-    ).catch(() => null);
+    let snapshotBlob = null;
+    try {
+      snapshotBlob = await html2canvas(document.body, { backgroundColor: '#040c1a', scale: 1 }).then(c =>
+        new Promise(res => c.toBlob(b => res(b), 'image/jpeg', 0.7))
+      );
+    } catch (e) { snapshotBlob = null; }
+    // 供后端 LCMD-CE 使用的页面截图 base64（RoxyAI 永不会收到它）
+    try { window.LAST_SCREENSHOT = snapshotBlob ? await blobToDataURL(snapshotBlob) : ''; } catch (e) { window.LAST_SCREENSHOT = ''; }
 
     const [roxyRet, lcmdceRet] = await Promise.allSettled([
       callRoxyAI(acc, starPromptText),
@@ -1092,6 +1108,7 @@ async function scanSpecial(modeKey, acc, button) {
     const specialSnapshot = await html2canvas(document.body, { backgroundColor: '#040c1a', scale: 1 }).then(c =>
       new Promise(res => c.toBlob(b => res(b), 'image/jpeg', 0.7))
     ).catch(() => null);
+    try { window.LAST_SCREENSHOT = specialSnapshot ? await blobToDataURL(specialSnapshot) : ''; } catch (e) { window.LAST_SCREENSHOT = ''; }
     const [roxyRetS, lcRetS] = await Promise.allSettled([
       callRoxyAI(acc, prompt),
       window.LCMDCE.predict(specialSnapshot, target.name + ' ' + (target.sub || ''))
