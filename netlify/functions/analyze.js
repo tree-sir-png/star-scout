@@ -125,15 +125,15 @@ export default async (req, context) => {
 
     // ==================== 新增：提取前端上传的图片（base64 → 文件），供 LCMD-CE 使用 ====================
     // 说明：这张图片只传给本地 LCMD-CE，绝不传给 RoxyAI。
-    const imageDataUrl = body.imageBase64 || body.image || '';
+    // 说明：支持 image_base64（前端页面截图 dataURL/裸 base64）或 imageBase64 / image 字段。
+    // 该图片只用于本地 LCMD-CE 图文检测，RoxyAI 绝不会收到它（RoxyAI 只收文本 prompt）。
+    const imageDataUrl = body.image_base64 || body.imageBase64 || body.image || '';
     let imageBlob = null;
-    if (typeof imageDataUrl === 'string' && imageDataUrl && !imageDataUrl.startsWith('data:image/')) {
-      // 也支持直接传 base64（无前缀）
+    if (typeof imageDataUrl === 'string' && imageDataUrl) {
       const b64 = imageDataUrl.replace(/^data:[^;]+;base64,/, '');
-      imageBlob = new Blob([Buffer.from(b64, 'base64')], { type: 'image/jpeg' });
-    } else if (typeof imageDataUrl === 'string' && imageDataUrl.startsWith('data:image/')) {
-      const b64 = imageDataUrl.replace(/^data:[^;]+;base64,/, '');
-      imageBlob = new Blob([Buffer.from(b64, 'base64')], { type: 'image/jpeg' });
+      try {
+        imageBlob = new Blob([Buffer.from(b64, 'base64')], { type: 'image/jpeg' });
+      } catch (e) { imageBlob = null; }
     }
 
     // ==================== 新增：两个 IO 任务并行执行 ====================
