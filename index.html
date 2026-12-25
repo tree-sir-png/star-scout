@@ -187,7 +187,7 @@
   /* 标注框层 */
   #markLayer { position: fixed; inset: 0; z-index: 999; pointer-events: none; display: none; }
   #markLayer.show { display: block; }
-  #markOverlay { position: absolute; inset: 0; background: rgba(0,0,0,.45); z-index: 1000; display: none; }
+  #markOverlay { position: fixed; inset: 0; background: rgba(0,0,0,.45); z-index: 1000; display: none; }
   #markOverlay.show { display: block; }
   .mark-box {
     position: fixed; border: 2px solid var(--amber); border-radius: 2px;
@@ -232,7 +232,7 @@
 <div id="tooltip"></div>
 
 <!-- 标注层 -->
-<div id="markOverlay"></div>
+<div id="markOverlay" onclick="closeMarkView()"></div>
 <div id="markLayer"></div>
 <div id="markBar">
   <span id="markBarTitle" style="color:var(--amber);">AI 生成情况分析：点击标注可查看详情</span>
@@ -520,24 +520,27 @@ const SCAN_MODES = {
     color: '#4fe3ff', recordType: 'ai', iconType: 'ai',
     desc: '分析扫描页面中疑似 AI 生成的区域与内容',
     navHint: '🤖 AI生成情况分析',
-    prompt: '请分析以下“星探”页面的扫描结果，指出其中哪些部分/文字可能是 AI 生成的内容。' +
-      '请用中文、简洁地列出要点，每条前用“区域+内容+判断理由”的格式，用1、2、3编号，不超过6条。'
+    prompt: '你是 AIGC 检测分析师。请只针对“AI 生成情况分析”这一主题，检查下面这段扫描摘要/文本，找出其中疑似由 AI 生成的表述。' +
+      '请输出一份中文《AI 生成情况分析报告》，用 1、2、3 编号逐条列出，每条格式为“区域+内容+判断理由”，不超过6条。' +
+      '不要写任何深空天体、恒星、行星、观测数据类内容，也不要输出标题。'
   },
   mil: {
     label: '涉军情况分析', nav: 'navMil', btn: '启动涉军分析',
     color: '#ff4d5e', recordType: 'mil', iconType: 'mil',
     desc: '标注页面中与部队、军事、武器装备相关的内容',
     navHint: '🚩 涉军情况分析',
-    prompt: '请分析以下“星探”页面的扫描结果，标注出其中与部队、军事、武器装备、军人等相关的内容。' +
-      '请用中文、简洁地列出要点，每条前用“区域+内容+判断理由”的格式，用1、2、3编号，不超过6条。'
+    prompt: '你是涉军内容审查分析师。请只针对“涉军情况分析”这一主题，检查下面这段扫描摘要/文本，找出其中与部队、军事、武器装备、军人、军演等相关的内容。' +
+      '请输出一份中文《涉军情况分析报告》，用 1、2、3 编号逐条列出，每条格式为“区域+内容+判断理由”，不超过6条。' +
+      '不要写任何深空天体、恒星、行星、观测数据类内容，也不要输出标题。'
   },
   pol: {
     label: '反政治不当言论', nav: 'navPol', btn: '启动政治言论分析',
     color: '#b58cff', recordType: 'pol', iconType: 'pol',
     desc: '标注页面中涉及政治不当言论的内容',
     navHint: '⚠️ 反政治不当言论',
-    prompt: '请分析以下“星探”页面的扫描结果，标注出其中涉及政治方面的不当言论或敏感表述。' +
-      '请用中文、简洁地列出要点，每条前用“区域+内容+判断理由”的格式，用1、2、3编号，不超过6条。'
+    prompt: '你是政治不当言论审查分析师。请只针对“反政治不当言论”这一主题，检查下面这段扫描摘要/文本，找出其中涉及政治方面的不当言论或敏感表述。' +
+      '请输出一份中文《反政治不当言论分析报告》，用 1、2、3 编号逐条列出，每条格式为“区域+内容+判断理由”，不超过6条。' +
+      '不要写任何深空天体、恒星、行星、观测数据类内容，也不要输出标题。'
   }
 };
 let currentMode = 'star';
@@ -615,14 +618,30 @@ window.openModal = function(id) {
   if (id === 'modalRecords') renderRecords();
 }
 window.closeModal = function(id) {
-  document.getElementById(id).classList.remove('show');
+  var el = document.getElementById(id);
+  if (el) el.classList.remove('show');
   // 修复：关闭报告弹窗后若状态机停在 REPORT 则回到主界面，避免卡住
   if (id === 'modalReport' && currentState === STATE_REPORT) {
     currentState = STATE_OVERVIEW;
     warpTarget = null;
     scanTimer = 0;
   }
+  // 关闭记录弹窗时，如果标注层还开着也一并关闭，避免“退不出来”
+  // 注意：openMarkView 会先调用 closeModal('modalRecords') 再打开标注层，这里不能在 markState 已设置时误关刚打开的标注层
+  if (id === 'modalRecords' && markState === null) closeMarkView();
 }
+
+// 全局兜底：Esc 关闭最上层弹窗/标注视图（修复历史记录/报告无法退出）
+document.addEventListener('keydown', function (e) {
+  if (e.key === 'Escape') {
+    if (document.getElementById('markBar') && document.getElementById('markBar').classList.contains('show')) {
+      closeMarkView();
+      return;
+    }
+    var open = document.querySelector('.modal-overlay.show');
+    if (open) closeModal(open.id);
+  }
+});
 window.viewImage = function(base64) {
   const w = window.open('');
   w.document.write(`<body style="margin:0;background:#000;display:flex;justify-content:center;align-items:center;height:100vh;"><img src="${base64}" style="max-width:100%;max-height:100%;"></body>`);
@@ -977,7 +996,7 @@ async function scanStar(acc, button) {
         .then(c => new Promise(res => c.toBlob(b => res(b), 'image/jpeg', 0.7))).catch(() => null);
       backendResult = await callAnalyzeBackend(acc, target, metrics, bgBlob);
     } catch (e) {
-      backendResult = null; // 后端不存在/失败 → 走原有直连路径，不报错
+      backendResult = null; // 后端不可用（如纯静态站无 /api/analyze_parallel）→ 回退原有直连 RoxyAI 路径 + 本地 LCMD-CE（mock），不报错
     }
     if (backendResult && (backendResult.analysis || backendResult.lcmdce_result || backendResult.aigc_suspect !== undefined)) {
       const safeTextB = sanitizeText(backendResult.analysis || '');
@@ -1095,9 +1114,11 @@ async function scanSpecial(modeKey, acc, button) {
 
   try {
     // 1) 先让模型基于当前页面扫描结果做专项研判
-    const context = '目标：' + target.name + '（' + target.sub + '）\n' +
-      '指标：光谱匹配度 ' + metrics[0] + '%，大气特征 ' + metrics[1] + '%，轨道稳定性 ' + metrics[2] +
-      '%，信号强度 ' + metrics[3] + '%，宜居指数 ' + metrics[4] + '%。\n';
+    // ===== 修复：专项分析只使用专项语境，不套用深空天体报告模板 =====
+    const context = '待分析文本/页面摘要：\n' +
+      '页面标题：星探 Star Scout 智能研判系统\n' +
+      '页面内容片段：目标「' + target.name + '」；指标：光谱匹配度 ' + metrics[0] + '%、大气特征 ' + metrics[1] +
+      '%、轨道稳定性 ' + metrics[2] + '%、信号强度 ' + metrics[3] + '%、宜居指数 ' + metrics[4] + '%。\n';
     const prompt = mode.prompt + '\n\n' + context;
 
     // 扫描动画
@@ -1174,7 +1195,8 @@ async function scanSpecial(modeKey, acc, button) {
     const typeName = modeKey === 'ai' ? 'AI生成分析' : modeKey === 'mil' ? '涉军情况分析' : '政治不当言论分析';
     const newRecord = {
       id: Date.now(),
-      targetName: typeName + ' · ' + target.name,
+      targetName: target.name,
+      reportType: typeName,
       targetSub: target.sub,
       analysis: safeText,
       marks: marks,
@@ -1262,16 +1284,20 @@ document.getElementById('navPol').addEventListener('click', () => setMode('pol')
    9. 报告与档案列表
    ========================================================= */
 function showReport(record) {
-  const typeName = record.type === 'ai' ? 'AI生成情况分析' : record.type === 'mil' ? '涉军情况分析' : record.type === 'pol' ? '政治不当言论分析' : '观测报告';
-  document.getElementById('reportTitle').textContent = record.targetName + ' · ' + typeName;
+  const typeName = record.reportType || (record.type === 'ai' ? 'AI生成情况分析' : record.type === 'mil' ? '涉军情况分析' : record.type === 'pol' ? '政治不当言论分析' : '恒星研判报告');
+  document.getElementById('reportTitle').textContent = (record.targetName || '').includes(typeName) ? record.targetName : (record.targetName + ' · ' + typeName);
   document.getElementById('reportMeta').innerHTML = `
-    目标特征：${record.targetSub || '-'} <br>
+    目标特征：${record.targetSub || '专项分析'} <br>
     扫描时间：${new Date(record.time).toLocaleString()} <br>
     ${record.marks && record.marks.length ? '标注点位：' + record.marks.length + ' 处<br>' : ''}
     ${record.roxyai_available === false ? '<span style="color:#ff8080;">⚠️ RoxyAI辅助研判不可用，仅展示本地LCMD-CE模型结果</span><br>' : ''}
     <span style="color:var(--amber);">※ 内容已通过系统安全过滤审核</span>
   `;
-  document.getElementById('reportText').textContent = record.analysis || (record.roxyai_available === false ? 'RoxyAI辅助研判不可用，仅展示本地LCMD-CE模型结果' : '');
+  var reportBody = record.analysis || (record.roxyai_available === false ? 'RoxyAI辅助研判不可用，仅展示本地LCMD-CE模型结果' : '');
+  if ((!reportBody || reportBody === '') && record.marks && record.marks.length) {
+    reportBody = record.marks.map(function (m, i) { return (i + 1) + '. ' + (m.note || m.text || ''); }).join('\n');
+  }
+  document.getElementById('reportText').textContent = reportBody;
   // ==================== 新增：填充 LCMD-CE 区块（不影响原有 reportText / 原有 RoxyAI 面板） ====================
   renderLcmdcePanel(record);
   openModal('modalReport');
@@ -1321,11 +1347,12 @@ function renderRecords() {
   const nameOfType = (t) => t === 'ai' ? 'AI生成分析' : t === 'mil' ? '红色行星 · 涉军情况分析' : t === 'pol' ? '黑洞 · 政治不当言论分析' : '恒星 · 目标研判';
   el.innerHTML = records.slice().reverse().map(r => {
     const t = r.type || 'star';
+    const cleanName = String(r.targetName || '').replace(/^(AI生成分析|涉军情况分析|政治不当言论分析)\\s*·\\s*/, '');
     return `
     <div class="record-item">
       ${r.image ? `<img src="${r.image}" onclick="viewImage('${r.image}')" title="查看大图">` : '<div style="width:120px;height:80px;background:#111;border-radius:4px;display:grid;place-items:center;font-size:10px;">无快照</div>'}
       <div class="record-info">
-        <div class="record-title">${r.targetName} <span class="type-tag ${clsOf(t)}">${nameOfType(t)}</span></div>
+        <div class="record-title">${cleanName} <span class="type-tag ${clsOf(t)}">${nameOfType(t)}</span></div>
         <div class="record-time">${new Date(r.time).toLocaleString()}</div>
         <div style="font-size:12px;color:#ccc;margin-top:8px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;">${r.analysis}</div>
         <button class="record-detail-btn" onclick="showRecordDetail(${r.id})">查看详情 / 标注</button>
@@ -1355,7 +1382,30 @@ function openMarkView(r) {
   layer.classList.add('show');
   document.getElementById('markBar').classList.add('show');
   document.getElementById('markOverlay').classList.add('show');
+  // ===== 新增：标注视图显示该记录的专项分析报告（对应类型：涉军/反政治/AI生成） =====
   renderMarkView();
+  renderMarkReport(r);
+}
+
+// ===== 新增：标注视图的报告文本（专项分析结果） =====
+function renderMarkReport(r) {
+  const t = r.type || 'star';
+  const typeName = t === 'ai' ? 'AI生成情况分析' : t === 'mil' ? '涉军情况分析' : t === 'pol' ? '政治不当言论分析' : '恒星研判报告';
+  const titleEl = document.getElementById('markBarTitle');
+  if (titleEl) titleEl.textContent = typeName + ' · 点击标注可查看详情';
+  // 在标注层底部放一个报告卡片（不遮挡标注框的点击）
+  let card = document.getElementById('markReportCard');
+  if (!card) {
+    card = document.createElement('div');
+    card.id = 'markReportCard';
+    card.style.cssText = 'position:fixed;left:50%;bottom:24px;transform:translateX(-50%);max-width:560px;max-height:40vh;overflow:auto;z-index:1011;background:rgba(8,18,34,.95);border:1px solid rgba(79,227,255,.35);border-radius:8px;padding:14px 16px;font-size:13px;line-height:1.6;color:#d8ecff;box-shadow:0 10px 30px rgba(0,0,0,.7);';
+    document.body.appendChild(card);
+  }
+  const safeTitle = (r.targetName || typeName).replace(/</g, '&lt;');
+  card.innerHTML = `<div style="font-size:12px;color:var(--cyan);margin-bottom:6px;">${typeName}报告 · ${safeTitle}</div>` +
+    `<div style="font-size:11px;color:rgba(255,255,255,.45);margin-bottom:8px;">${new Date(r.time).toLocaleString()}</div>` +
+    `<div style="white-space:pre-wrap;">${(r.analysis || '（无分析文本）').replace(/</g, '&lt;')}</div>`;
+  card.style.display = 'block';
 }
 function renderMarkView() {
   if (!markState) return;
@@ -1381,6 +1431,14 @@ function closeMarkView() {
   document.getElementById('markLayer').classList.remove('show');
   document.getElementById('markBar').classList.remove('show');
   document.getElementById('markOverlay').classList.remove('show');
+  const card = document.getElementById('markReportCard');
+  if (card) card.style.display = 'none';
+  // 退出标注分析后复位状态机，确保回到主界面可继续操作
+  currentState = STATE_OVERVIEW;
+  warpTarget = null;
+  scanTimer = 0;
+  const tip = document.getElementById('tooltip');
+  if (tip) tip.style.display = 'none';
 }
 
 document.getElementById('markCancelBtn').addEventListener('click', closeMarkView);
