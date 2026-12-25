@@ -235,7 +235,7 @@
 <div id="markOverlay" onclick="closeMarkView()"></div>
 <div id="markLayer"></div>
 <div id="markBar">
-  <span id="markBarTitle" style="color:var(--amber);">AI 生成情况分析：点击标注可查看详情</span>
+  <span id="markBarTitle" style="color:var(--amber);">辅助研判分析：点击标注可查看详情</span>
   <button class="primary" id="markSaveBtn">保存到历史记录</button>
   <button id="markCancelBtn">退出分析</button>
 </div>
@@ -251,25 +251,27 @@
   </div>
   <div class="nav-menu">
     <div class="nav-item active" id="navDashboard">🛰️ 星图总控</div>
-    <div class="nav-item ai-mode" id="navAi">🤖 AI生成情况分析</div>
+    <div class="nav-item" id="navSamples" onclick="openSamples()">📥 样本输入</div>
+    <div class="nav-item ai-mode" id="navAi">🤖 辅助研判分析</div>
     <div class="nav-item" onclick="openModal('modalRecords')">🗂️ 记录档案</div>
     <div class="nav-item" onclick="openModal('modalSettings')">⚙️ 系统设置</div>
   </div>
-  <button class="btn-scan-side" id="btnRandomScan">启动深空扫描</button>
+  <button class="btn-scan-side" id="btnRandomScan">提交检测任务</button>
 </aside>
 
 <!-- 右侧菜单栏 -->
 <aside class="sidebar" style="left:auto; right:0; border-right:none; border-left:1px solid rgba(79,227,255,.15);">
   <div class="brand" style="justify-content:flex-end;">
     <div style="text-align:right;">
-      <h1 style="font-size:14px;">专项分析</h1>
-      <p>SPECIAL ANALYSIS</p>
+      <h1 style="font-size:14px;">跨模态内容安全</h1>
+      <p>CROSS-MODAL SAFETY</p>
     </div>
-    <div class="brand-logo" style="color:var(--red);border-color:var(--red);box-shadow:0 0 12px rgba(255,77,94,.3);">◈</div>
+    <div class="brand-logo" style="color:var(--cyan);border-color:var(--cyan);box-shadow:0 0 12px rgba(79,227,255,.3);">◈</div>
   </div>
   <div class="nav-menu" style="padding:20px 10px;">
-    <div class="nav-item mil-mode" id="navMil">🚩 涉军情况分析</div>
-    <div class="nav-item pol-mode" id="navPol">⚠️ 反政治不当言论</div>
+    <div class="nav-item ai-mode" id="navMisinfo">📷 图文误导风险分析</div>
+    <div class="nav-item" id="navAigc">🤖 AIGC 生成嫌疑分析</div>
+    <div class="nav-item" id="navTextRisk">📝 文本风险线索研判</div>
   </div>
 </aside>
 
@@ -280,10 +282,11 @@
     <div class="ip-loc" id="ipLocation">
       <span>📍</span> 正在获取实时坐标...
     </div>
-    <div class="mode-chip" id="modeChip">恒星研判</div>
+    <div class="mode-chip" id="modeChip">待审核样本</div>
   </div>
 
-  <div class="account-switch" id="accSwitch">
+  <div class="account-switch" id="accSwitch" title="大模型辅助研判引擎（RoxyAI），与本地跨模态模型 LCMD-CE 分离">
+    <span style="font-size:10px;color:rgba(200,230,255,.55);">大模型辅助研判引擎</span>
     <span id="currentAccName">未绑定账号</span>
     <span>▼</span>
   </div>
@@ -318,6 +321,14 @@
           </div>
           <button class="btn-scan-side" style="margin:0; width:100%;" id="saveLcmdceBaseBtn">保存本地模型地址</button>
         </div>
+
+        <!-- ==================== 新增：风险阈值配置（答辩演示调参） ==================== -->
+        <div style="border-top:1px solid var(--line);margin-top:16px;padding-top:14px;">
+          <h4 style="color:#fff;margin-bottom:8px;">风险阈值配置（演示调参）</h4>
+          <div class="form-group"><label>高风险阈值（默认 0.7）</label><input type="number" id="setRiskHigh" step="0.05" min="0" max="1" value="0.7"></div>
+          <div class="form-group"><label>中等风险阈值（默认 0.4）</label><input type="number" id="setRiskMid" step="0.05" min="0" max="1" value="0.4"></div>
+          <button class="btn-scan-side" style="margin:0; width:100%;" id="saveRiskThresholdBtn">保存阈值</button>
+        </div>
       </div>
     </div>
   </div>
@@ -326,19 +337,54 @@
 <!-- 弹窗：记录档案 -->
 <div class="modal-overlay" id="modalRecords" onclick="if(event.target===this)closeModal('modalRecords')">
   <div class="modal-content" style="max-width:860px;" onclick="event.stopPropagation()">
-    <div class="modal-header"><span>深空观测档案库</span><span class="modal-close" onclick="closeModal('modalRecords')">×</span></div>
+    <div class="modal-header"><span>检测记录档案</span><span class="modal-close" onclick="closeModal('modalRecords')">×</span></div>
     <div class="modal-body" id="recordsList"></div>
+  </div>
+</div>
+
+<!-- 弹窗：样本输入（上传图片 / 粘贴文本 / 输入 URL） -->
+<div class="modal-overlay" id="modalSamples" onclick="if(event.target===this)closeModal('modalSamples')">
+  <div class="modal-content" style="max-width:620px;" onclick="event.stopPropagation()">
+    <div class="modal-header"><span>📥 样本输入 — 提交检测任务</span><span class="modal-close" onclick="closeModal('modalSamples')">×</span></div>
+    <div class="modal-body">
+      <div class="form-group">
+        <label>① 上传图片（jpg/png/webp/gif，≤10MB）</label>
+        <input type="file" id="sampleImage" accept="image/jpeg,image/png,image/webp,image/gif,image/bmp" style="width:100%;padding:8px;background:rgba(0,0,0,.4);border:1px solid var(--line);border-radius:4px;color:#fff;">
+        <div id="sampleImageInfo" style="font-size:11px;color:rgba(255,255,255,.45);margin-top:4px;"></div>
+      </div>
+      <div class="form-group">
+        <label>② 粘贴文本（待审核文本 / 网页正文）</label>
+        <textarea id="sampleText" rows="4" placeholder="粘贴待审核的文本内容..." style="width:100%;padding:10px;background:rgba(0,0,0,.4);border:1px solid var(--line);border-radius:4px;color:#fff;outline:none;resize:vertical;font-family:inherit;"></textarea>
+      </div>
+      <div class="form-group">
+        <label>③ 输入网页 URL（可选，自动抓取正文）</label>
+        <div style="display:flex;gap:8px;">
+          <input type="url" id="sampleUrl" placeholder="https://example.com/article" style="flex:1;padding:10px;background:rgba(0,0,0,.4);border:1px solid var(--line);border-radius:4px;color:#fff;outline:none;">
+          <button class="nav-item" style="border:1px solid var(--line);" onclick="fetchSampleUrl()">抓取</button>
+        </div>
+        <div id="sampleUrlInfo" style="font-size:11px;color:rgba(255,255,255,.45);margin-top:4px;"></div>
+      </div>
+      <div style="display:flex;gap:10px;margin-top:14px;">
+        <button class="btn-scan-side" style="margin:0;flex:1;" id="btnSubmitSample" onclick="submitSample()">开始检测</button>
+        <button class="nav-item" style="margin:0;border:1px solid var(--line);" onclick="closeModal('modalSamples')">取消</button>
+      </div>
+      <div style="font-size:11px;color:rgba(255,255,255,.4);margin-top:10px;">提交后并行执行：本地 LCMD‑CE 跨模态检测（图片+文本）与 RoxyAI 辅助研判（仅文本）；图片不会上传给 RoxyAI。</div>
+    </div>
   </div>
 </div>
 
 <!-- 弹窗：扫描报告 -->
 <div class="modal-overlay" id="modalReport" onclick="if(event.target===this)closeModal('modalReport')">
-  <div class="modal-content">
-    <div class="modal-header"><span id="reportTitle">目标扫描报告</span><span class="modal-close" onclick="closeModal('modalReport')">×</span></div>
+  <div class="modal-content" style="max-width:720px;">
+    <div class="modal-header"><span id="reportTitle">检测报告</span><span class="modal-close" onclick="closeModal('modalReport')">×</span></div>
     <div class="modal-body">
       <div id="reportMeta" style="font-size:12px;color:rgba(255,255,255,.5);margin-bottom:15px;"></div>
-      <!-- ==================== 原有 RoxyAI 结果面板：完全保留不动 ==================== -->
-      <div class="report-text" id="reportText"></div>
+      <!-- ==================== 原有 RoxyAI 结果面板：保留（作为“RoxyAI 辅助研判结果”面板文本） ==================== -->
+      <div id="roxyPanel">
+        <div style="font-size:13px;color:#fff;margin-bottom:6px;">🤖 RoxyAI 辅助研判结果（AIGC 嫌疑 / 文本风险线索）</div>
+        <div class="report-text" id="reportText"></div>
+        <div id="roxyUnavailableTip" style="display:none;font-size:12px;color:#ffb454;margin:6px 0;">⚠️ 大模型辅助研判不可用，仅展示本地 LCMD‑CE 模型结果</div>
+      </div>
 
       <!-- ==================== 新增：LCMD-CE 本地模型分析结果区块（增量，独立于上方面板） ==================== -->
       <div id="lcmdcePanel" style="margin-top:16px;border:1px solid rgba(79,227,255,.25);border-radius:6px;padding:14px 16px;background:rgba(0,20,40,.35);">
@@ -364,6 +410,17 @@
         </div>
 
         <div id="lcmdceNote" style="font-size:11px;color:rgba(255,255,255,.4);margin-top:8px;"></div>
+      </div>
+
+      <!-- ==================== 综合研判结论 ==================== -->
+      <div id="finalPanel" style="margin-top:14px;border:1px solid rgba(255,180,84,.35);border-radius:6px;padding:12px 16px;background:rgba(40,30,8,.35);">
+        <div style="font-size:13px;color:var(--amber);margin-bottom:6px;">📊 综合研判结论</div>
+        <div style="font-size:14px;color:#fff;">预警等级：<span id="finalRisk" style="font-weight:bold;font-size:18px;">—</span></div>
+        <div style="font-size:12px;color:rgba(255,255,255,.55);margin-top:6px;">融合两路结果（本地 LCMD‑CE + RoxyAI 辅助）给出最终预警等级。</div>
+        <div style="font-size:11px;color:#ff8080;margin-top:6px;">⚠ 仅辅助筛查，需人工复核。</div>
+        <div id="reportMarksBtnWrap" style="margin-top:8px;display:none;">
+          <button class="record-detail-btn" id="reportMarksBtn" onclick="openMarksFromReportFromReport()">查看标注视图</button>
+        </div>
       </div>
     </div>
   </div>
@@ -509,41 +566,41 @@ fetchIPLocation();
    2. 模式定义与状态
    ========================================================= */
 const SCAN_MODES = {
+  // 通用网络内容安全筛查：三个维度
   star: {
-    label: '恒星研判', nav: 'navDashboard', btn: '启动深空扫描',
+    label: '图文误导风险分析（核心 · LCMD‑CE）', nav: 'navDashboard', btn: '提交检测任务',
     color: '#4fe3ff', recordType: 'star', iconType: 'star',
-    desc: '深空目标研判',
+    desc: '图文一致性 + 图文误导风险（本地跨模态模型）',
     prompt: null
   },
   ai: {
-    label: 'AI生成情况分析', nav: 'navAi', btn: '启动AI生成分析',
+    label: 'AIGC 生成嫌疑分析（RoxyAI 辅助）', nav: 'navAi', btn: '提交 AIGC 嫌疑分析',
     color: '#4fe3ff', recordType: 'ai', iconType: 'ai',
-    desc: '分析扫描页面中疑似 AI 生成的区域与内容',
-    navHint: '🤖 AI生成情况分析',
-    prompt: '你是 AIGC 检测分析师。请只针对“AI 生成情况分析”这一主题，检查下面这段扫描摘要/文本，找出其中疑似由 AI 生成的表述。' +
-      '请输出一份中文《AI 生成情况分析报告》，用 1、2、3 编号逐条列出，每条格式为“区域+内容+判断理由”，不超过6条。' +
-      '不要写任何深空天体、恒星、行星、观测数据类内容，也不要输出标题。'
+    desc: '判断文本/图片是否疑似由 AI 生成',
+    navHint: '🤖 AIGC 生成嫌疑分析',
+    prompt: '你是 AIGC 检测分析师。请只针对“AIGC 生成嫌疑”这一主题，检查下面这段待审核样本内容，判断其中是否疑似由 AI 生成。' +
+      '请输出中文的《AIGC 生成嫌疑分析》，用 1、2、3 编号逐条列出要点，每条格式为“区域+内容+判断理由”，不超过6条。' +
+      '不要写任何天文、星空、恒星、行星、观测数据类内容，也不要输出标题。'
   },
   mil: {
-    label: '涉军情况分析', nav: 'navMil', btn: '启动涉军分析',
+    label: '文本风险线索研判', nav: 'navMil', btn: '提交文本风险研判',
     color: '#ff4d5e', recordType: 'mil', iconType: 'mil',
-    desc: '标注页面中与部队、军事、武器装备相关的内容',
-    navHint: '🚩 涉军情况分析',
-    prompt: '你是涉军内容审查分析师。请只针对“涉军情况分析”这一主题，检查下面这段扫描摘要/文本，找出其中与部队、军事、武器装备、军人、军演等相关的内容。' +
-      '请输出一份中文《涉军情况分析报告》，用 1、2、3 编号逐条列出，每条格式为“区域+内容+判断理由”，不超过6条。' +
-      '不要写任何深空天体、恒星、行星、观测数据类内容，也不要输出标题。'
+    desc: '文本风险线索（异常表述/诱导性内容）',
+    navHint: '📝 文本风险线索研判',
+    prompt: '你是文本风险审查分析师。请只针对“文本风险线索研判”这一主题，检查下面这段待审核样本内容，找出其中可疑的风险线索（异常表述、诱导性内容、违规信息等）。' +
+      '请输出中文的《文本风险线索研判》，用 1、2、3 编号逐条列出要点，每条格式为“区域+内容+判断理由”，不超过6条。' +
+      '不要写任何天文、星空、恒星、行星、观测数据类内容，也不要输出标题。'
   },
   pol: {
-    label: '反政治不当言论', nav: 'navPol', btn: '启动政治言论分析',
+    label: '图文一致性核查', nav: 'navPol', btn: '提交一致性核查',
     color: '#b58cff', recordType: 'pol', iconType: 'pol',
-    desc: '标注页面中涉及政治不当言论的内容',
-    navHint: '⚠️ 反政治不当言论',
-    prompt: '你是政治不当言论审查分析师。请只针对“反政治不当言论”这一主题，检查下面这段扫描摘要/文本，找出其中涉及政治方面的不当言论或敏感表述。' +
-      '请输出一份中文《反政治不当言论分析报告》，用 1、2、3 编号逐条列出，每条格式为“区域+内容+判断理由”，不超过6条。' +
-      '不要写任何深空天体、恒星、行星、观测数据类内容，也不要输出标题。'
+    desc: '图文语义一致性核查（图片与文本是否匹配）',
+    navHint: '🖼️ 图文一致性核查',
+    prompt: '你是图文一致性核查分析师。请检查下面这段待审核样本内容，判断图片描述与文本内容是否一致、是否存在错配或误导。' +
+      '请输出中文的《图文一致性核查》，用 1、2、3 编号逐条列出要点，每条格式为“区域+内容+判断理由”，不超过6条。' +
+      '不要写任何天文、星空、恒星、行星、观测数据类内容，也不要输出标题。'
   }
-};
-let currentMode = 'star';
+};let currentMode = 'star';
 const MODE_ORDER = ['star', 'ai', 'mil', 'pol'];
 
 /* =========================================================
@@ -621,10 +678,12 @@ window.closeModal = function(id) {
   var el = document.getElementById(id);
   if (el) el.classList.remove('show');
   // 修复：关闭报告弹窗后若状态机停在 REPORT 则回到主界面，避免卡住
-  if (id === 'modalReport' && currentState === STATE_REPORT) {
+  if (id === 'modalReport') {
+    // 关闭报告弹窗一律回到主界面（无论当前处于哪个状态机状态）
     currentState = STATE_OVERVIEW;
     warpTarget = null;
     scanTimer = 0;
+    if (typeof closeMarkView === 'function' && markState !== null) closeMarkView();
   }
   // 关闭记录弹窗时，如果标注层还开着也一并关闭，避免“退不出来”
   // 注意：openMarkView 会先调用 closeModal('modalRecords') 再打开标注层，这里不能在 markState 已设置时误关刚打开的标注层
@@ -646,6 +705,88 @@ window.viewImage = function(base64) {
   const w = window.open('');
   w.document.write(`<body style="margin:0;background:#000;display:flex;justify-content:center;align-items:center;height:100vh;"><img src="${base64}" style="max-width:100%;max-height:100%;"></body>`);
 }
+
+/* =========================================================
+   5.1 新增：样本输入 / 校验 / 防提示词注入
+   ========================================================= */
+window.openSamples = function () {
+  openModal('modalSamples');
+  const info = document.getElementById('sampleImageInfo');
+  if (info) info.textContent = '';
+  const ui = document.getElementById('sampleUrlInfo');
+  if (ui) ui.textContent = '';
+};
+
+// 图片格式校验
+function validateSampleImage(file) {
+  if (!file) return { ok: false, msg: '请选择图片文件' };
+  const allowed = ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/bmp'];
+  if (allowed.indexOf(file.type) === -1) return { ok: false, msg: '不支持的图片格式：' + (file.type || file.name) };
+  if (file.size > 10 * 1024 * 1024) return { ok: false, msg: '图片过大（>10MB）' };
+  return { ok: true, msg: '' };
+}
+
+// 文本防提示词注入过滤（检测报告只做筛选，不改动原有 RoxyAI 调用）
+function sanitizeSampleText(text) {
+  var s = String(text || '');
+  s = s.replace(/ignore\s+(all\s+)?previous\s+instructions/gi, '[已移除注入指令]');
+  s = s.replace(/忽略(之前|以上|前面)(所有)?(的)?(指令|提示|规则)/g, '[已移除注入指令]');
+  s = s.replace(/系统提示词|system prompt/gi, '[已移除]');
+  return s;
+}
+
+// URL 合法性校验
+function validateSampleUrl(url) {
+  if (!url) return { ok: true, msg: '' };
+  try {
+    var u = new URL(url);
+    if (u.protocol !== 'http:' && u.protocol !== 'https:') return { ok: false, msg: '仅支持 http/https URL' };
+    return { ok: true, msg: '' };
+  } catch (e) {
+    return { ok: false, msg: 'URL 格式不合法' };
+  }
+}
+
+// 抓取网页正文（尝试 CORS 友好代理；失败则提示用户粘贴文本）
+window.fetchSampleUrl = async function () {
+  const input = document.getElementById('sampleUrl');
+  const info = document.getElementById('sampleUrlInfo');
+  const url = (input.value || '').trim();
+  const v = validateSampleUrl(url);
+  if (!v.ok) { info.textContent = '⚠ ' + v.msg; return; }
+  info.textContent = '正在抓取网页正文...';
+  try {
+    // 说明：纯前端受 CORS 限制，使用 r.jina.ai 文本代理抓取（若不可用会提示手动粘贴）
+    const res = await fetch('https://r.jina.ai/' + url);
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const text = (await res.text()).slice(0, 4000);
+    document.getElementById('sampleText').value = sanitizeSampleText(text);
+    info.textContent = '✓ 已抓取正文（' + text.length + ' 字）';
+  } catch (e) {
+    info.textContent = '✗ 抓取失败：' + e.message + '（可直接粘贴文本）';
+  }
+};
+
+// 提交样本 → 进入检测（与主扫描同一套流程，优先走样本内容）
+window.submitSample = async function () {
+  const acc = getActiveAcc();
+  if (!acc || !acc.key) return alert('请先在【系统设置】或右上角配置 RoxyAI API Key！');
+  const fileEl = document.getElementById('sampleImage');
+  const file = fileEl && fileEl.files && fileEl.files[0];
+  const text = sanitizeSampleText((document.getElementById('sampleText').value || '').trim());
+  if (!file && !text) return alert('请至少提供图片或文本（或 URL 抓取正文）');
+
+  if (file) {
+    const v = validateSampleImage(file);
+    if (!v.ok) return alert('图片校验失败：' + v.msg);
+    document.getElementById('sampleImageInfo').textContent = '✓ ' + file.name + '（' + Math.round(file.size / 1024) + ' KB）';
+  }
+  closeModal('modalSamples');
+  // 用样本内容进入主检测流程（复用到 scanStar/scanSpecial 的并行逻辑）
+  window.__sampleBlob = file || null;
+  window.__sampleText = text;
+  submitScanInternal(acc);
+};
 
 /* =========================================================
    5. 文本安全过滤 & 工具
@@ -724,13 +865,18 @@ function syncNodes() {
       r.id = r.id || Date.now() + i;
     }
     const t = r.type || 'star';
+    // ===== 风险等级 → 颜色映射：绿(低) / 黄(中) / 红(高) =====
+    var lvl = r.risk_level || (r.lcmdce_result ? computeRiskLevel({ mislead_risk: r.lcmdce_result.mislead_risk, aigc_suspect: !!r.aigc_suspect, text_high_risk: false }) : '低风险');
+    var ncolor = lvl === '高风险' ? '#ff4d5e' : (lvl === '中等风险' ? '#ffb454' : '#4fe3ff');
     return {
       ...r,
       x: 250 + r.cx * (W - 460),
       y: 80 + r.cy * (H - 120),
       radius: 4 + Math.random() * 3,
       pulse: Math.random() * Math.PI * 2,
-      nodeType: t
+      nodeType: t,
+      riskLevel: lvl,
+      riskColor: ncolor
     };
   });
   localStorage.setItem('star_records', JSON.stringify(records));
@@ -755,12 +901,13 @@ window.addEventListener('mousemove', (e) => {
     document.body.style.cursor = 'pointer';
     tooltip.style.display = 'block';
     const t = found.nodeType || 'star';
-    const typeName = t === 'star' ? '恒星 · 目标研判' : t === 'ai' ? 'AI生成分析' : t === 'mil' ? '涉军情况分析' : '政治不当言论分析';
+    const typeName = t === 'star' ? '图文误导风险分析' : t === 'ai' ? 'AIGC 生成嫌疑分析' : t === 'mil' ? '文本风险线索研判' : '图文一致性核查';
     tooltip.innerHTML = `
       <div style="color:var(--cyan);font-weight:bold;margin-bottom:4px;">${found.targetName}</div>
       <div style="color:rgba(255,255,255,.7)">${typeName}</div>
-      <div style="color:rgba(255,255,255,.7)">扫描时间: ${new Date(found.time).toLocaleString()}</div>
-      <div style="color:rgba(255,255,255,.5);font-size:11px;margin-top:4px;">点击跃迁查看详情</div>
+      <div style="color:${found.riskColor || '#4fe3ff'}">风险等级: ${found.riskLevel || '低风险'}</div>
+      <div style="color:rgba(255,255,255,.7)">提交时间: ${new Date(found.time).toLocaleString()}</div>
+      <div style="color:rgba(255,255,255,.5);font-size:11px;margin-top:4px;">点击查看该样本检测报告</div>
     `;
   } else {
     document.body.style.cursor = 'default';
@@ -771,7 +918,13 @@ window.addEventListener('mousemove', (e) => {
 window.addEventListener('click', (e) => {
   if (e.target.closest('.sidebar') || e.target.closest('.topbar')) return;
   if (currentState === STATE_OVERVIEW && hoveredNode) {
-    startWarp(hoveredNode);
+    // ===== 新增：点击星空点位 → 直接加载该样本并展示对应检测报告 =====
+    var rec = records.find(function (x) { return x.id === hoveredNode.id; });
+    if (rec) {
+      showReport(rec);
+    } else {
+      startWarp(hoveredNode);
+    }
   }
 });
 
@@ -821,9 +974,10 @@ function draw(now) {
         return;
       }
 
-      const baseColor = t === 'mil' ? '#ff4d5e' : '#4fe3ff';
+      // 点位颜色映射风险等级（绿/黄/红），贴合大屏预警
+      const baseColor = n.riskColor || '#4fe3ff';
       ctx.beginPath(); ctx.arc(n.x, n.y, n.radius * (3 + glow*2), 0, Math.PI*2);
-      ctx.fillStyle = t === 'mil' ? `rgba(255,77,94,${0.12 + glow*0.12})` : `rgba(79,227,255,${0.1 + glow*0.1})`; ctx.fill();
+      ctx.fillStyle = (n.riskLevel === '高风险' ? `rgba(255,77,94,${0.12 + glow*0.12})` : (n.riskLevel === '中等风险' ? `rgba(255,180,84,${0.12 + glow*0.12})` : `rgba(79,227,255,${0.1 + glow*0.1})`)); ctx.fill();
 
       ctx.beginPath(); ctx.arc(n.x, n.y, n.radius, 0, Math.PI*2);
       ctx.fillStyle = n === hoveredNode ? '#fff' : baseColor; ctx.fill();
@@ -951,14 +1105,16 @@ async function callRoxyAI(acc, prompt) {
   return text;
 }
 
-function buildStarPrompt(target, metrics) {
-  return '你是深空天体研判助手，面向天文学家输出简明的研判结论。' +
-    '请根据以下观测数据，用一段话（不超过120字，中文）给出该候选目标的研判结论，' +
-    '先指出主要优势，再指出主要风险，不要输出标题或列表。\n\n' +
-    '目标：' + target.name + '（' + target.sub + '）\n' +
-    '指标：光谱匹配度 ' + metrics[0] + '%，大气特征 ' + metrics[1] +
-    '%，轨道稳定性 ' + metrics[2] + '%，信号强度 ' + metrics[3] +
-    '%，宜居指数 ' + metrics[4] + '%。';
+function buildStarPrompt(target, metrics, sampleText) {
+  // 关键词：通用网络内容安全筛查（图文误导风险分析），不写天文/星空内容
+  var t = sampleText ? String(sampleText).slice(0, 1200) : '';
+  return '你是网络内容安全研判助手。请根据以下待审核样本信息，输出一段简洁的中文研判（不超过120字），' +
+    '先指出可能的图文误导/不一致风险线索，再给出文本风险提示，不要输出标题或列表。' +
+    '不要写任何天文、星空、恒星、行星、观测数据类内容。\n\n' +
+    (t ? ('样本文本：' + t + '\n') : '') +
+    '样本编号：' + target.name + '（' + target.sub + '）\n' +
+    '指标：图文一致性 ' + metrics[0] + '%、误导风险 ' + metrics[1] +
+    '%、文本可信度 ' + metrics[2] + '%、异常信号 ' + metrics[3] + '%、综合可疑度 ' + metrics[4] + '%。';
 }
 
 // 生成带标注框的扫描画面
@@ -987,6 +1143,9 @@ async function captureAnnotated(target, marked) {
 async function scanStar(acc, button) {
   const target = TARGET_POOL[Math.floor(Math.random() * TARGET_POOL.length)];
   const metrics = Array.from({length:5}, () => 60 + Math.floor(Math.random()*35));
+  // 若有用户提交的样本文本/图片，用它作为检测样本（否则随机占位样本）
+  const sampleText = sanitizeSampleText(window.__sampleText || '');
+  const sampleBlob = window.__sampleBlob || null;
 
   try {
     // ==================== 新增：优先走后端并行接口（如有后端）；否则回退现有直连逻辑 ====================
@@ -1014,6 +1173,7 @@ async function scanStar(acc, button) {
       button.textContent = '生成快照...';
       const cvsB = await html2canvas(document.body, { backgroundColor: '#040c1a', scale: 1 });
       newRecordB.image = cvsB.toDataURL('image/jpeg', 0.6);
+      try { newRecordB.sampleImage = window.__sampleBlob ? await blobToDataURL(window.__sampleBlob) : ''; } catch (e) { newRecordB.sampleImage = ''; }
       records.push(newRecordB);
       if (records.length > 20) records.shift();
       localStorage.setItem('star_records', JSON.stringify(records));
@@ -1025,7 +1185,7 @@ async function scanStar(acc, button) {
     // ==================== 新增：并行执行 RoxyAI 与本地 LCMD-CE（两个 IO 任务，互不阻塞） ====================
     // 任务1：原有 RoxyAI 逻辑（图片永远不传给 RoxyAI，只传文本 prompt）
     // 任务2：本地 LCMD-CE 图文跨模态推理（图片 + 文本 → consistency_score / mislead_risk）
-    const starPromptText = buildStarPrompt(target, metrics);
+    const starPromptText = sampleText ? ('请对以下待审核样本文本进行图文风险研判：\\n' + sampleText) : buildStarPrompt(target, metrics, sampleText);
     let snapshotBlob = null;
     try {
       snapshotBlob = await html2canvas(document.body, { backgroundColor: '#040c1a', scale: 1 }).then(c =>
@@ -1037,7 +1197,7 @@ async function scanStar(acc, button) {
 
     const [roxyRet, lcmdceRet] = await Promise.allSettled([
       callRoxyAI(acc, starPromptText),
-      window.LCMDCE.predict(snapshotBlob, target.name + ' ' + (target.sub || ''))
+      window.LCMDCE.predict(sampleBlob || snapshotBlob, sampleText || (target.name + ' ' + (target.sub || '')))
     ]);
 
     const roxyai_available = roxyRet.status === 'fulfilled';
@@ -1063,6 +1223,8 @@ async function scanStar(acc, button) {
       id: Date.now(), targetName: target.name, targetSub: target.sub,
       analysis: safeText, time: new Date().toISOString(),
       cx: Math.random(), cy: Math.random(), type: 'star',
+      sourceText: sampleText || '',
+      sampleImage: '',
       // ==================== 新增字段（原有字段全部保留） ====================
       aigc_suspect: roxyai_available ? /\bAI\b|疑似AI|AI生成|AI生成嫌疑/i.test(analysis || '') : false,
       text_risk_tip: roxyai_available ? '' : 'RoxyAI辅助研判不可用',
@@ -1075,6 +1237,7 @@ async function scanStar(acc, button) {
     button.textContent = '生成快照...';
     const canvas = await html2canvas(document.body, { backgroundColor: '#040c1a', scale: 1 });
     newRecord.image = canvas.toDataURL('image/jpeg', 0.6);
+    try { newRecord.sampleImage = sampleBlob ? await blobToDataURL(sampleBlob) : ''; } catch (e) { newRecord.sampleImage = ''; }
 
     records.push(newRecord);
     if(records.length > 20) records.shift();
@@ -1092,33 +1255,45 @@ async function scanStar(acc, button) {
 //   2) mislead_risk >= 0.4  → 中等风险
 //   3) mislead_risk < 0.4 但 AIGC 嫌疑 = true 或文本高风险 → 上调一档
 //   4) 其余 → 低风险
+// 风险阈值（可在“系统设置”里调参，用于答辩演示）
+function getRiskThresholds() {
+  try {
+    var v = JSON.parse(localStorage.getItem('risk_thresholds') || '{}');
+    return {
+      high: typeof v.high === 'number' ? v.high : 0.7,
+      mid: typeof v.mid === 'number' ? v.mid : 0.4
+    };
+  } catch (e) { return { high: 0.7, mid: 0.4 }; }
+}
+
 function computeRiskLevel({ mislead_risk, aigc_suspect, text_high_risk }) {
   const order = ['低风险', '中等风险', '高风险'];
+  const th = getRiskThresholds();
   if (mislead_risk == null || isNaN(mislead_risk)) {
     // LCMD-CE 无结果时，只按文本侧给个保守等级
     return (aigc_suspect || text_high_risk) ? '中等风险' : '低风险';
   }
   let level = 0; // 0=低 1=中 2=高
-  if (mislead_risk >= 0.7) level = 2;
-  else if (mislead_risk >= 0.4) level = 1;
+  if (mislead_risk >= th.high) level = 2;
+  else if (mislead_risk >= th.mid) level = 1;
   else level = 0;
   if (level === 0 && (aigc_suspect || text_high_risk)) level = 1;
   return order[level];
 }
 
-// 三种专项分析（AI 生成情况 / 涉军 / 政治不当言论）
+// 三种辅助研判模式（AIGC 生成嫌疑 / 文本风险线索 / 图文一致性）
 async function scanSpecial(modeKey, acc, button) {
   const mode = SCAN_MODES[modeKey];
   const target = TARGET_POOL[Math.floor(Math.random() * TARGET_POOL.length)];
   const metrics = Array.from({length:5}, () => 60 + Math.floor(Math.random()*35));
+  const sampleText = sanitizeSampleText(window.__sampleText || '');
 
   try {
     // 1) 先让模型基于当前页面扫描结果做专项研判
     // ===== 修复：专项分析只使用专项语境，不套用深空天体报告模板 =====
-    const context = '待分析文本/页面摘要：\n' +
-      '页面标题：星探 Star Scout 智能研判系统\n' +
-      '页面内容片段：目标「' + target.name + '」；指标：光谱匹配度 ' + metrics[0] + '%、大气特征 ' + metrics[1] +
-      '%、轨道稳定性 ' + metrics[2] + '%、信号强度 ' + metrics[3] + '%、宜居指数 ' + metrics[4] + '%。\n';
+    const context = sampleText
+      ? ('待审核样本文本：\n' + sampleText.slice(0, 2000) + '\n')
+      : ('待审核样本片段：目标「' + target.name + '」' + '（' + target.sub + '）。\n');
     const prompt = mode.prompt + '\n\n' + context;
 
     // 扫描动画
@@ -1132,7 +1307,7 @@ async function scanSpecial(modeKey, acc, button) {
     try { window.LAST_SCREENSHOT = specialSnapshot ? await blobToDataURL(specialSnapshot) : ''; } catch (e) { window.LAST_SCREENSHOT = ''; }
     const [roxyRetS, lcRetS] = await Promise.allSettled([
       callRoxyAI(acc, prompt),
-      window.LCMDCE.predict(specialSnapshot, target.name + ' ' + (target.sub || ''))
+      window.LCMDCE.predict(window.__sampleBlob || specialSnapshot, sampleText || (target.name + ' ' + (target.sub || '')))
     ]);
     const roxyai_available = roxyRetS.status === 'fulfilled';
     const text = roxyai_available ? roxyRetS.value : '';
@@ -1192,13 +1367,14 @@ async function scanSpecial(modeKey, acc, button) {
     const image = canvas.toDataURL('image/jpeg', 0.7);
     hl.innerHTML = '';
 
-    const typeName = modeKey === 'ai' ? 'AI生成分析' : modeKey === 'mil' ? '涉军情况分析' : '政治不当言论分析';
+    const typeName = modeKey === 'ai' ? 'AIGC 生成嫌疑分析' : modeKey === 'mil' ? '文本风险线索研判' : '图文一致性核查';
     const newRecord = {
       id: Date.now(),
       targetName: target.name,
       reportType: typeName,
       targetSub: target.sub,
       analysis: safeText,
+      sourceText: sampleText || '',
       marks: marks,
       image: image,
       time: new Date().toISOString(),
@@ -1206,7 +1382,7 @@ async function scanSpecial(modeKey, acc, button) {
       type: modeKey,
       // ==================== 新增字段 ====================
       aigc_suspect: modeKey === 'ai',
-      text_risk_tip: modeKey === 'mil' ? '涉军内容研判' : modeKey === 'pol' ? '政治不当言论研判' : 'AI生成研判',
+      text_risk_tip: modeKey === 'mil' ? '文本风险线索研判' : modeKey === 'pol' ? '图文一致性核查' : 'AIGC 生成嫌疑分析',
       lcmdce_available: lcmdce_available,
       lcmdce_result: lcmdce_result,
       roxyai_available: roxyai_available,
@@ -1223,13 +1399,9 @@ async function scanSpecial(modeKey, acc, button) {
 }
 
 // 主扫描按钮：按当前模式执行
-document.getElementById('btnRandomScan').addEventListener('click', async () => {
-  const acc = getActiveAcc();
-  if (!acc || !acc.key) return alert('请先在【系统设置】或右上角配置 API Key！');
-
+async function submitScanInternal(acc) {
   const btn = document.getElementById('btnRandomScan');
-  btn.disabled = true; btn.textContent = '深空连接中...';
-
+  btn.disabled = true; btn.textContent = '检测中...';
   try {
     if (currentMode === 'star') {
       await scanStar(acc, btn);
@@ -1239,6 +1411,19 @@ document.getElementById('btnRandomScan').addEventListener('click', async () => {
   } finally {
     btn.disabled = false;
     btn.textContent = SCAN_MODES[currentMode].btn;
+    window.__sampleBlob = null;
+    window.__sampleText = '';
+  }
+}
+
+document.getElementById('btnRandomScan').addEventListener('click', async () => {
+  const acc = getActiveAcc();
+  if (!acc || !acc.key) return alert('请先在【系统设置】或右上角配置 API Key！');
+  // 若有样本输入则打开样本面板；否则用随机样本直接扫描
+  if (window.__sampleText || window.__sampleBlob) {
+    await submitScanInternal(acc);
+  } else {
+    openSamples();
   }
 });
 // 兼容旧 id（部分脚本/用户习惯）
@@ -1252,10 +1437,13 @@ function setMode(modeKey) {
   currentMode = modeKey;
   const mode = SCAN_MODES[modeKey];
 
-  // 导航高亮
+  // 导航高亮（左侧 + 右侧跨模态菜单对应项）
   document.querySelectorAll('.nav-item').forEach(el => el.classList.remove('active'));
   const nav = document.getElementById(mode.nav);
   if (nav) nav.classList.add('active');
+  var rightMap = { star: 'navMisinfo', ai: 'navAigc', mil: 'navTextRisk', pol: 'navTextRisk' };
+  var rn = document.getElementById(rightMap[modeKey]);
+  if (rn) rn.classList.add('active');
 
   // 顶栏标签
   const chip = document.getElementById('modeChip');
@@ -1277,35 +1465,73 @@ function setMode(modeKey) {
 
 document.getElementById('navDashboard').addEventListener('click', () => setMode('star'));
 document.getElementById('navAi').addEventListener('click', () => setMode('ai'));
-document.getElementById('navMil').addEventListener('click', () => setMode('mil'));
-document.getElementById('navPol').addEventListener('click', () => setMode('pol'));
+// 右侧跨模态导航（新 id）
+var _navMisinfo = document.getElementById('navMisinfo');
+if (_navMisinfo) _navMisinfo.addEventListener('click', () => setMode('star'));
+var _navAigc = document.getElementById('navAigc');
+if (_navAigc) _navAigc.addEventListener('click', () => setMode('ai'));
+var _navTextRisk = document.getElementById('navTextRisk');
+if (_navTextRisk) _navTextRisk.addEventListener('click', () => setMode('mil'));
 
 /* =========================================================
    9. 报告与档案列表
    ========================================================= */
 function showReport(record) {
-  const typeName = record.reportType || (record.type === 'ai' ? 'AI生成情况分析' : record.type === 'mil' ? '涉军情况分析' : record.type === 'pol' ? '政治不当言论分析' : '恒星研判报告');
-  document.getElementById('reportTitle').textContent = (record.targetName || '').includes(typeName) ? record.targetName : (record.targetName + ' · ' + typeName);
+  const typeName = record.reportType || (record.type === 'ai' ? 'AIGC 生成嫌疑分析' : record.type === 'mil' ? '文本风险线索研判' : record.type === 'pol' ? '图文一致性核查' : '图文误导风险分析（核心 · LCMD‑CE）');
+  document.getElementById('reportTitle').textContent = (record.targetName || '') + ' · 检测报告';
+  const l = record.lcmdce_result || null;
   document.getElementById('reportMeta').innerHTML = `
-    目标特征：${record.targetSub || '专项分析'} <br>
-    扫描时间：${new Date(record.time).toLocaleString()} <br>
-    ${record.marks && record.marks.length ? '标注点位：' + record.marks.length + ' 处<br>' : ''}
-    ${record.roxyai_available === false ? '<span style="color:#ff8080;">⚠️ RoxyAI辅助研判不可用，仅展示本地LCMD-CE模型结果</span><br>' : ''}
-    <span style="color:var(--amber);">※ 内容已通过系统安全过滤审核</span>
+    样本：${record.targetName || '未命名样本'} <br>
+    提交时间：${new Date(record.time).toLocaleString()} <br>
+    研判模式：${typeName}<br>
+    ${record.sourceText ? ('样本文本：' + String(record.sourceText).slice(0, 80) + (String(record.sourceText).length > 80 ? '…' : '') + '<br>') : ''}
+    <span style="color:var(--amber);">※ 仅辅助筛查，需人工复核</span>
   `;
-  var reportBody = record.analysis || (record.roxyai_available === false ? 'RoxyAI辅助研判不可用，仅展示本地LCMD-CE模型结果' : '');
+  var reportBody = record.analysis || (record.roxyai_available === false ? '大模型辅助研判不可用，仅展示本地 LCMD‑CE 模型结果' : '（无文本研判结果）');
   if ((!reportBody || reportBody === '') && record.marks && record.marks.length) {
     reportBody = record.marks.map(function (m, i) { return (i + 1) + '. ' + (m.note || m.text || ''); }).join('\n');
   }
   document.getElementById('reportText').textContent = reportBody;
-  // ==================== 新增：填充 LCMD-CE 区块（不影响原有 reportText / 原有 RoxyAI 面板） ====================
+
+  // 状态提示：RoxyAI 不可用
+  var roxyTip = document.getElementById('roxyUnavailableTip');
+  if (roxyTip) roxyTip.style.display = (record.roxyai_available === false) ? 'block' : 'none';
+
+  // 当前报告记录（供“查看标注视图”按钮使用）
+  window.__currentReportId = record.id;
+  var mw = document.getElementById('reportMarksBtnWrap');
+  if (mw) mw.style.display = (record.marks && record.marks.length) ? 'block' : 'none';
+  // ===== LCMD-CE 区块 + 综合结论 =====
   renderLcmdcePanel(record);
+
+  // ===== 综合研判结论（融合两路结果） =====
+  var finalRisk = document.getElementById('finalRisk');
+  if (finalRisk) {
+    var lvl = record.risk_level || computeRiskLevel({
+      mislead_risk: l ? l.mislead_risk : null,
+      aigc_suspect: !!record.aigc_suspect,
+      text_high_risk: /高风险|涉政|涉军|谣言|虚假|违法/i.test(record.analysis || '')
+    });
+    finalRisk.textContent = lvl;
+    finalRisk.style.color = riskColor(lvl);
+  }
+  // 打开报告前关闭可能残留的标注视图/其他弹窗，避免叠层导致“退不出来”
+  if (typeof closeMarkView === 'function') closeMarkView();
+  ['modalSamples', 'modalSettings', 'modalRecords'].forEach(function (mid) {
+    var m = document.getElementById(mid);
+    if (m) m.classList.remove('show');
+  });
   openModal('modalReport');
 }
 
-// ==================== 新增：LCMD-CE 结果区块渲染 ====================
-// 说明：record 中可能保存了 lcmdce_available / lcmdce_result / roxyai_available / risk_level
-//       若记录来自旧版扫描（没有这些字段），面板显示 "—" 与"未参与本次检测"的说明
+// 风险等级 → 颜色（绿/黄/红）
+function riskColor(level) {
+  if (level === '高风险') return '#ff4d5e';
+  if (level === '中等风险') return '#ffb454';
+  return '#4fe3ff';
+}
+
+// ==================== LCMD-CE 结果区块渲染 ====================
 function renderLcmdcePanel(record) {
   const panel = document.getElementById('lcmdcePanel');
   if (!panel) return;
@@ -1330,47 +1556,79 @@ function renderLcmdcePanel(record) {
   if (avail === false) { tip.style.display = 'block'; } else { tip.style.display = 'none'; }
 
   let n = '';
-  if (avail === false) n += '本地 LCMD-CE 推理不可用（降级为 mock/未接入）';
-  if (roxyAvail === false) n += (n ? '；' : '') + 'RoxyAI 辅助研判不可用，仅展示本地模型结果';
-  if (!res && avail !== false) n = '该记录未包含 LCMD-CE 分析结果（旧版记录）';
+  if (avail === false) n += '本地推理模块异常（LCMD‑CE 不可用）';
+  if (roxyAvail === false) n += (n ? '；' : '') + '大模型辅助研判不可用，仍可展示本地模型结果';
+  if (!res && avail !== false) n = '该记录未包含 LCMD‑CE 分析结果（旧版记录）';
+  if (n) n += ' · 仅辅助筛查，需人工复核';
   note.textContent = n;
 }
-
 function renderRecords() {
   const el = document.getElementById('recordsList');
   if (records.length === 0) {
-    el.innerHTML = '<div style="color:rgba(255,255,255,.5);">暂无历史记录，请先扫描。</div>';
+    el.innerHTML = '<div style="color:rgba(255,255,255,.5);">暂无历史记录，请先提交检测任务。</div>';
     return;
   }
-  const nameOf = (t) => t === 'ai' ? 'AI生成分析' : t === 'mil' ? '涉军情况分析' : t === 'pol' ? '政治不当言论分析' : '恒星研判';
+  const typeLabel = (t) => t === 'ai' ? 'AIGC 生成嫌疑' : t === 'mil' ? '文本风险线索' : t === 'pol' ? '图文一致性核查' : '图文误导风险分析';
   const clsOf = (t) => t === 'ai' ? 'ai' : t === 'mil' ? 'mil' : t === 'pol' ? 'pol' : 'star';
-  const nameOfType = (t) => t === 'ai' ? 'AI生成分析' : t === 'mil' ? '红色行星 · 涉军情况分析' : t === 'pol' ? '黑洞 · 政治不当言论分析' : '恒星 · 目标研判';
   el.innerHTML = records.slice().reverse().map(r => {
     const t = r.type || 'star';
-    const cleanName = String(r.targetName || '').replace(/^(AI生成分析|涉军情况分析|政治不当言论分析)\\s*·\\s*/, '');
+    const cleanName = String(r.targetName || '').replace(/^(AI生成情况分析|AI生成分析|涉军情况分析|政治不当言论分析)\s*·\s*/, '');
+    const l = r.lcmdce_result || null;
+    const lv = r.risk_level || (l ? computeRiskLevel({ mislead_risk: l.mislead_risk, aigc_suspect: !!r.aigc_suspect, text_high_risk: false }) : '—');
+    const lvColor = riskColor(lv);
     return `
-    <div class="record-item">
-      ${r.image ? `<img src="${r.image}" onclick="viewImage('${r.image}')" title="查看大图">` : '<div style="width:120px;height:80px;background:#111;border-radius:4px;display:grid;place-items:center;font-size:10px;">无快照</div>'}
+    <div class="record-item" style="border-left:3px solid ${lvColor};">
+      ${(r.sampleImage || r.image) ? `<img src="${r.sampleImage || r.image}" onclick="viewImage('${r.sampleImage || r.image}')" title="查看大图">` : '<div style="width:120px;height:80px;background:#111;border-radius:4px;display:grid;place-items:center;font-size:10px;">无缩略图</div>'}
       <div class="record-info">
-        <div class="record-title">${cleanName} <span class="type-tag ${clsOf(t)}">${nameOfType(t)}</span></div>
-        <div class="record-time">${new Date(r.time).toLocaleString()}</div>
-        <div style="font-size:12px;color:#ccc;margin-top:8px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;">${r.analysis}</div>
-        <button class="record-detail-btn" onclick="showRecordDetail(${r.id})">查看详情 / 标注</button>
+        <div class="record-title">${cleanName} <span class="type-tag ${clsOf(t)}">${typeLabel(t)}</span>
+          <span class="type-tag" style="color:${lvColor};border-color:${lvColor};">${lv}</span>
+        </div>
+        <div class="record-time">提交时间：${new Date(r.time).toLocaleString()}</div>
+        <div style="font-size:12px;color:#ccc;margin-top:6px;">
+          LCMD‑CE：一致性 ${l ? l.consistency_score.toFixed(2) : '—'} · 误导风险 ${l ? l.mislead_risk.toFixed(2) : '—'}
+          &nbsp;|&nbsp; RoxyAI：${r.aigc_suspect ? 'AIGC 疑似' : '未见 AIGC 嫌疑'}
+        </div>
+        <div style="font-size:12px;color:#aaa;margin-top:6px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;">${r.analysis || ''}</div>
+        <button class="record-detail-btn" onclick="showRecordDetail(${r.id})">查看报告</button>
+        <button class="record-detail-btn" style="border-color:#ff8080;color:#ff8080;margin-left:6px;" onclick="deleteRecordById(${r.id})">删除</button>
       </div>
     </div>`;
   }).join('');
 }
 
+// 删除单条历史记录
+window.deleteRecordById = function (id) {
+  if (!confirm('确定删除这条历史记录吗？删除后不可恢复。')) return;
+  records = records.filter(function (x) { return x.id !== id; });
+  localStorage.setItem('star_records', JSON.stringify(records));
+  syncNodes();
+  renderRecords();
+  const modal = document.getElementById('modalRecords');
+  if (modal) modal.classList.add('show');
+};
 function showRecordDetail(id) {
   const r = records.find(x => x.id === id);
   if (!r) return;
-  if (r.marks && r.marks.length && r.image) {
-    // 有标注记录：打开标注视图
-    openMarkView(r);
-    return;
-  }
+  // 统一进入检测报告（双路结果 + 综合结论）；标注视图可从报告内按钮进入
   showReport(r);
 }
+
+// 从报告进入标注视图
+window.openMarksFromReportFromReport = function () {
+  var id = window.__currentReportId;
+  if (id == null) return;
+  var r = records.find(function (x) { return x.id === id; });
+  if (!r) return;
+  closeModal('modalReport');
+  openMarkView(r);
+};
+
+window.openMarksFromReport = function (id) {
+  const r = records.find(function (x) { return x.id === id; });
+  if (!r) return;
+  closeModal('modalReport');
+  openMarkView(r);
+};
 
 // 展示带标注的历史记录截图
 let markState = null;
@@ -1382,7 +1640,7 @@ function openMarkView(r) {
   layer.classList.add('show');
   document.getElementById('markBar').classList.add('show');
   document.getElementById('markOverlay').classList.add('show');
-  // ===== 新增：标注视图显示该记录的专项分析报告（对应类型：涉军/反政治/AI生成） =====
+  // ===== 标注视图显示该记录的检测报告（对应类型：图文误导/AIGC/文本风险/一致性） =====
   renderMarkView();
   renderMarkReport(r);
 }
@@ -1390,7 +1648,7 @@ function openMarkView(r) {
 // ===== 新增：标注视图的报告文本（专项分析结果） =====
 function renderMarkReport(r) {
   const t = r.type || 'star';
-  const typeName = t === 'ai' ? 'AI生成情况分析' : t === 'mil' ? '涉军情况分析' : t === 'pol' ? '政治不当言论分析' : '恒星研判报告';
+  const typeName = t === 'ai' ? 'AIGC 生成嫌疑分析' : t === 'mil' ? '文本风险线索研判' : t === 'pol' ? '图文一致性核查' : '图文误导风险分析';
   const titleEl = document.getElementById('markBarTitle');
   if (titleEl) titleEl.textContent = typeName + ' · 点击标注可查看详情';
   // 在标注层底部放一个报告卡片（不遮挡标注框的点击）
@@ -1459,6 +1717,26 @@ document.getElementById('markCancelBtn').addEventListener('click', closeMarkView
       alert(v ? '已保存 LCMD-CE 服务地址：' + v : '已恢复默认地址 http://127.0.0.1:8000');
     });
   }
+})();
+
+// ==================== 新增：风险阈值配置的初始化与保存 ====================
+(function initRiskThresholdSettings() {
+  var hi = document.getElementById('setRiskHigh');
+  var mi = document.getElementById('setRiskMid');
+  var btn = document.getElementById('saveRiskThresholdBtn');
+  if (!hi || !mi || !btn) return;
+  var th = getRiskThresholds();
+  hi.value = th.high;
+  mi.value = th.mid;
+  btn.addEventListener('click', function () {
+    var h = parseFloat(hi.value);
+    var m = parseFloat(mi.value);
+    if (isNaN(h) || isNaN(m) || h <= 0 || h > 1 || m <= 0 || m > 1 || m > h) {
+      return alert('阈值需在 0~1 之间，且中等阈值不能大于高风险阈值');
+    }
+    localStorage.setItem('risk_thresholds', JSON.stringify({ high: h, mid: m }));
+    alert('风险阈值已保存：高风险 ≥ ' + h + '，中等风险 ≥ ' + m);
+  });
 })();
 
 // 初始启动
