@@ -332,6 +332,27 @@
           <div class="form-group"><label>中等风险阈值（默认 0.4）</label><input type="number" id="setRiskMid" step="0.05" min="0" max="1" value="0.4"></div>
           <button class="btn-scan-side" style="margin:0; width:100%;" id="saveRiskThresholdBtn">保存阈值</button>
         </div>
+
+        <!-- ==================== 新增：融合策略 / 模型选择 / 动态网页抓取 ==================== -->
+        <div style="border-top:1px solid var(--line);margin-top:16px;padding-top:14px;">
+          <h4 style="color:#fff;margin-bottom:8px;">融合策略</h4>
+          <div class="form-group"><label>综合风险等级融合方式</label>
+            <select id="setFusionStrategy" style="width:100%;padding:9px;background:rgba(0,0,0,.4);border:1px solid var(--line);border-radius:4px;color:#fff;">
+              <option value="rule">规则上调模式（默认）</option>
+              <option value="weighted">加权融合模式（待实现）</option>
+            </select>
+          </div>
+          <div class="form-group"><label>对比模型（预留）</label>
+            <select id="setCompareModel" style="width:100%;padding:9px;background:rgba(0,0,0,.4);border:1px solid var(--line);border-radius:4px;color:#fff;">
+              <option value="lcmdce">LCMD‑CE（默认）</option>
+              <option value="reserved">其他对比模型（预留）</option>
+            </select>
+          </div>
+          <label style="font-size:12px;color:#cfe4ff;display:flex;align-items:center;gap:6px;cursor:pointer;margin-bottom:8px;">
+            <input type="checkbox" id="setDynamicFetch"> 动态网页抓取（预留接口：后端服务未部署时不可用）
+          </label>
+          <button class="btn-scan-side" style="margin:0; width:100%;" id="saveStrategyBtn">保存策略配置</button>
+        </div>
       </div>
     </div>
   </div>
@@ -344,6 +365,7 @@
     <div class="modal-body">
       <div style="display:flex;gap:8px;margin-bottom:10px;">
         <input type="text" id="recordSearch" placeholder="搜索样本名称/文本/风险等级..." oninput="renderRecords()" style="flex:1;padding:8px;background:rgba(0,0,0,.4);border:1px solid var(--line);border-radius:4px;color:#fff;outline:none;">
+        <label style="font-size:12px;color:#cfe4ff;display:flex;align-items:center;gap:4px;cursor:pointer;"><input type="checkbox" id="recordOnlyUnreviewed" onchange="renderRecords()"> 只看未复核</label>
         <button class="nav-item" style="border:1px solid var(--line);" onclick="exportRecords()">导出档案</button>
       </div>
       <div id="recordsList"></div>
@@ -358,9 +380,15 @@
     <div class="modal-header"><span>📥 样本输入 — 提交检测任务</span><span class="modal-close" onclick="closeModal('modalSamples')">×</span></div>
     <div class="modal-body">
       <div class="form-group">
-        <label>① 上传图片（jpg/png/webp/gif，≤10MB）</label>
-        <input type="file" id="sampleImage" accept="image/jpeg,image/png,image/webp,image/gif,image/bmp" style="width:100%;padding:8px;background:rgba(0,0,0,.4);border:1px solid var(--line);border-radius:4px;color:#fff;">
+        <label>① 上传图片（jpg/png/webp/gif，≤10MB；支持多选批量）</label>
+        <input type="file" id="sampleImage" accept="image/jpeg,image/png,image/webp,image/gif,image/bmp" multiple style="width:100%;padding:8px;background:rgba(0,0,0,.4);border:1px solid var(--line);border-radius:4px;color:#fff;">
         <div id="sampleImageInfo" style="font-size:11px;color:rgba(255,255,255,.45);margin-top:4px;"></div>
+        <div style="font-size:10px;color:rgba(255,255,255,.32);margin-top:4px;">多选图片后会加入下方批量任务队列，逐条检测。</div>
+      </div>
+      <!-- ==================== 新增：批量任务队列 ==================== -->
+      <div class="form-group" id="taskQueueWrap" style="display:none;">
+        <label>批量任务队列</label>
+        <div id="taskQueueList" style="max-height:160px;overflow:auto;border:1px solid var(--line);border-radius:4px;padding:8px;background:rgba(0,0,0,.25);"></div>
       </div>
       <div class="form-group">
         <label>② 粘贴文本（待审核文本 / 网页正文）</label>
@@ -380,6 +408,23 @@
         <button class="nav-item" style="margin:0;border:1px solid var(--line);" onclick="closeModal('modalSamples')">取消</button>
       </div>
       <div style="font-size:11px;color:rgba(255,255,255,.4);margin-top:10px;">提交后并行执行：本地 LCMD‑CE 跨模态检测（图片+文本）与 RoxyAI 辅助研判（仅文本）；图片不会上传给 RoxyAI。</div>
+    </div>
+  </div>
+</div>
+
+<!-- 弹窗：风险筛选 -->
+<div class="modal-overlay" id="modalRiskFilter" onclick="if(event.target===this)closeModal('modalRiskFilter')">
+  <div class="modal-content" style="max-width:420px;" onclick="event.stopPropagation()">
+    <div class="modal-header"><span>🎯 星点风险筛选</span><span class="modal-close" onclick="closeModal('modalRiskFilter')">×</span></div>
+    <div class="modal-body">
+      <div style="font-size:12px;color:rgba(255,255,255,.55);margin-bottom:10px;">按综合风险等级 / 人工复核状态筛选星空样本节点（不删除记录）</div>
+      <div style="display:flex;flex-direction:column;gap:8px;">
+        <button class="btn-scan-side" style="margin:0;" onclick="setRiskFilter(null)">全部样本</button>
+        <button class="btn-scan-side" style="margin:0;" onclick="setRiskFilter('低风险')">🟢 低风险</button>
+        <button class="btn-scan-side mil" style="margin:0;" onclick="setRiskFilter('中等风险')">🟡 中等风险</button>
+        <button class="btn-scan-side mil" style="margin:0;border-color:#ff4d5e;background:rgba(255,77,94,.12);" onclick="setRiskFilter('高风险')">🔴 高风险</button>
+        <button class="btn-scan-side pol" style="margin:0;" onclick="setRiskFilter('__unreviewed__')">⬜ 仅未人工复核样本</button>
+      </div>
     </div>
   </div>
 </div>
@@ -436,6 +481,21 @@
         <div style="margin-top:8px;">
           <button class="record-detail-btn" onclick="exportReport()">导出报告 TXT</button>
           <button class="record-detail-btn" style="margin-left:6px;" onclick="exportReportImage()">导出报告截图 PNG</button>
+        </div>
+
+        <!-- ==================== 新增：人工复核标注 ==================== -->
+        <div id="humanReviewBox" style="margin-top:14px;border-top:1px dashed rgba(255,180,84,.35);padding-top:12px;">
+          <div style="font-size:13px;color:var(--amber);margin-bottom:8px;">🧑‍⚖️ 人工复核标注</div>
+          <div style="display:flex;gap:16px;align-items:center;flex-wrap:wrap;margin-bottom:8px;">
+            <label style="font-size:12px;color:#cfe4ff;display:flex;align-items:center;gap:4px;cursor:pointer;"><input type="radio" name="humanReviewTag" value="无误导"> 无误导</label>
+            <label style="font-size:12px;color:#cfe4ff;display:flex;align-items:center;gap:4px;cursor:pointer;"><input type="radio" name="humanReviewTag" value="轻度误导"> 轻度误导</label>
+            <label style="font-size:12px;color:#cfe4ff;display:flex;align-items:center;gap:4px;cursor:pointer;"><input type="radio" name="humanReviewTag" value="重度误导"> 重度误导</label>
+          </div>
+          <textarea id="humanReviewNote" rows="2" placeholder="备注（可选）" style="width:100%;padding:8px;background:rgba(0,0,0,.4);border:1px solid var(--line);border-radius:4px;color:#fff;outline:none;resize:vertical;font-family:inherit;font-size:12px;"></textarea>
+          <div style="margin-top:8px;">
+            <button class="record-detail-btn" style="border-color:var(--cyan);color:var(--cyan);" onclick="saveHumanReview()">保存人工复核标注</button>
+            <span id="humanReviewSavedTip" style="font-size:11px;color:#4fe3ff;margin-left:8px;"></span>
+          </div>
         </div>
       </div>
     </div>
@@ -802,24 +862,97 @@ window.fetchSampleUrl = async function () {
 };
 
 // 提交样本 → 进入检测（与主扫描同一套流程，优先走样本内容）
+/* =========================================================
+   5.0 新增：批量任务队列（排队 / 正在双路检测 / 完成 / 失败 / 取消）
+   ========================================================= */
+window.taskQueue = [];
+window.queueRunning = false;
+window.__queueItemSeq = 0;
+
+window.renderTaskQueue = function () {
+  var wrap = document.getElementById('taskQueueWrap');
+  var el = document.getElementById('taskQueueList');
+  if (!wrap || !el) return;
+  if (!window.taskQueue.length) { wrap.style.display = 'none'; el.innerHTML = ''; return; }
+  wrap.style.display = 'block';
+  el.innerHTML = window.taskQueue.map(function (item) {
+    var color = item.status === '完成' ? '#4fe3ff' : item.status === '失败' ? '#ff4d5e' : item.status === '正在双路检测' ? '#ffb454' : 'rgba(255,255,255,.6)';
+    return '<div style="display:flex;align-items:center;gap:8px;font-size:11px;padding:3px 0;">' +
+      '<span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#cfe4ff;">' + item.name + '</span>' +
+      '<span style="color:' + color + ';">' + item.status + '</span>' +
+      (item.status === '排队' ? '<button class="nav-item" style="padding:1px 6px;font-size:10px;" onclick="cancelTask(' + item.id + ')">取消</button>' : '') +
+      '</div>';
+  }).join('');
+};
+
+window.cancelTask = function (id) {
+  window.taskQueue = window.taskQueue.filter(function (x) { return x.id !== id; });
+  renderTaskQueue();
+  toast('已取消排队任务');
+};
+
+window.enqueueSampleTask = function (file, text, source) {
+  var item = {
+    id: ++window.__queueItemSeq,
+    name: source || (file ? file.name : '文本样本'),
+    file: file || null,
+    text: text || '',
+    status: '排队'
+  };
+  window.taskQueue.push(item);
+  renderTaskQueue();
+  window.processTaskQueue();
+};
+
+window.processTaskQueue = async function () {
+  if (window.queueRunning) return;
+  window.queueRunning = true;
+  try {
+    while (true) {
+      var item = window.taskQueue.find(function (x) { return x.status === '排队'; });
+      if (!item) break;
+      var acc = getActiveAcc();
+      if (!acc || !acc.key) { item.status = '失败'; renderTaskQueue(); continue; }
+      item.status = '正在双路检测';
+      renderTaskQueue();
+      window.__sampleBlob = item.file || null;
+      window.__sampleText = item.text || '';
+      try {
+        await submitScanInternal(acc);
+        item.status = '完成';
+      } catch (e) {
+        item.status = '失败';
+      }
+      renderTaskQueue();
+    }
+  } finally {
+    window.queueRunning = false;
+  }
+};
+
 window.submitSample = async function () {
   const acc = getActiveAcc();
   if (!acc || !acc.key) return alert('请先在【系统设置】或右上角配置 RoxyAI API Key！');
   const fileEl = document.getElementById('sampleImage');
-  const file = fileEl && fileEl.files && fileEl.files[0];
+  const files = fileEl && fileEl.files ? Array.from(fileEl.files) : [];
   const text = sanitizeSampleText((document.getElementById('sampleText').value || '').trim());
-  if (!file && !text) return alert('请至少提供图片或文本（或 URL 抓取正文）');
+  if (!files.length && !text) return alert('请至少提供图片或文本（或 URL 抓取正文）');
 
-  if (file) {
-    const v = validateSampleImage(file);
-    if (!v.ok) return alert('图片校验失败：' + v.msg);
-    document.getElementById('sampleImageInfo').textContent = '✓ ' + file.name + '（' + Math.round(file.size / 1024) + ' KB）';
+  if (files.length) {
+    for (var fi = 0; fi < files.length; fi++) {
+      var v = validateSampleImage(files[fi]);
+      if (!v.ok) return alert('图片校验失败：' + files[fi].name + ' ' + v.msg);
+    }
+    document.getElementById('sampleImageInfo').textContent = '✓ 已选择 ' + files.length + ' 张图片';
   }
-  closeModal('modalSamples');
-  // 用样本内容进入主检测流程（复用到 scanStar/scanSpecial 的并行逻辑）
-  window.__sampleBlob = file || null;
-  window.__sampleText = text;
-  submitScanInternal(acc);
+  // 批量：每张图片一个任务；若同时有文本，则文本附在第一张图片任务上
+  if (files.length) {
+    files.forEach(function (f, idx) {
+      window.enqueueSampleTask(f, idx === 0 ? text : '', f.name);
+    });
+  } else {
+    window.enqueueSampleTask(null, text, '文本样本');
+  }
 };
 
 /* =========================================================
@@ -911,7 +1044,8 @@ function syncNodes() {
       nodeType: t,
       riskLevel: lvl,
       riskColor: ncolor,
-      hidden: window._riskFilter ? (lvl !== window._riskFilter) : false
+      hasReview: !!r.humanReview,
+      hidden: window._riskFilter ? (window._riskFilter === '__unreviewed__' ? !!r.humanReview : (lvl !== window._riskFilter)) : false
     };
   });
   localStorage.setItem('star_records', JSON.stringify(records));
@@ -1029,6 +1163,12 @@ function draw(now) {
       if (n === hoveredNode) {
         ctx.strokeStyle = 'var(--amber)'; ctx.lineWidth = 1;
         ctx.strokeRect(n.x - 12, n.y - 12, 24, 24);
+      }
+      // ===== 新增：已人工复核 → 星点右上角小图标 =====
+      if (n.hasReview) {
+        ctx.font = '10px sans-serif';
+        ctx.fillStyle = '#7dffb0';
+        ctx.fillText('✅', n.x + n.radius + 4, n.y - n.radius - 4);
       }
     });
   } 
@@ -1490,8 +1630,29 @@ document.getElementById('btnRandomScan').setAttribute('data-mode', 'dynamic');
 /* =========================================================
    8. 模式切换（左侧栏 / 右侧栏）
    ========================================================= */
+// ==================== 新增：菜单切换时空穿梭/星系放大过渡动画 ====================
+window.__transitionT = 0; // 0=无；>0 表示动画进行中（0~1）
+function startModeTransition() {
+  window.__transitionT = 0.001;
+  const cvEl = document.getElementById('starfield');
+  if (cvEl) {
+    cvEl.style.transition = 'transform .55s ease';
+    cvEl.style.transform = 'scale(1.35)';
+    setTimeout(function () { cvEl.style.transform = 'scale(1)'; }, 120);
+  }
+  const bg = document.getElementById('bg-layer');
+  if (bg) {
+    bg.style.transition = 'transform .8s ease, opacity .8s ease';
+    bg.style.transform = 'scale(1.25)';
+    bg.style.opacity = '0.55';
+    setTimeout(function () { bg.style.transform = 'scale(1)'; bg.style.opacity = '0.4'; }, 200);
+  }
+}
+
 function setMode(modeKey) {
   if (!SCAN_MODES[modeKey]) return;
+  // 切换时触发时空穿梭动画
+  startModeTransition();
   currentMode = modeKey;
   const mode = SCAN_MODES[modeKey];
 
@@ -1562,6 +1723,17 @@ function showReport(record) {
   window.__currentReportId = record.id;
   var mw = document.getElementById('reportMarksBtnWrap');
   if (mw) mw.style.display = (record.marks && record.marks.length) ? 'block' : 'none';
+
+  // ===== 新增：人工复核标注回填（已有标注则显示；未标注则清空） =====
+  var radios = document.querySelectorAll('input[name="humanReviewTag"]');
+  radios.forEach(function (r) { r.checked = false; });
+  if (record.humanReview && record.humanReview.tag) {
+    radios.forEach(function (r) { if (r.value === record.humanReview.tag) r.checked = true; });
+  }
+  var noteEl = document.getElementById('humanReviewNote');
+  if (noteEl) noteEl.value = (record.humanReview && record.humanReview.note) || '';
+  var savedTip = document.getElementById('humanReviewSavedTip');
+  if (savedTip) savedTip.textContent = record.humanReview ? ('已标注：' + record.humanReview.tag) : '';
   // ===== LCMD-CE 区块 + 综合结论 =====
   renderLcmdcePanel(record);
 
@@ -1584,6 +1756,28 @@ function showReport(record) {
   });
   openModal('modalReport');
 }
+
+// ==================== 新增：保存人工复核标注（写入记录并刷新星点/档案） ====================
+window.saveHumanReview = function () {
+  var id = window.__currentReportId;
+  var r = records.find(function (x) { return x.id === id; });
+  if (!r) return alert('未找到当前记录');
+  var sel = document.querySelector('input[name="humanReviewTag"]:checked');
+  if (!sel) return alert('请选择一个复核结论：无误导 / 轻度误导 / 重度误导');
+  var noteEl = document.getElementById('humanReviewNote');
+  r.humanReview = {
+    tag: sel.value,
+    note: (noteEl ? noteEl.value : '').trim(),
+    time: new Date().toISOString()
+  };
+  localStorage.setItem('star_records', JSON.stringify(records));
+  syncNodes();
+  renderRecords();
+  try { if (typeof syncRecordsToBackend === 'function') syncRecordsToBackend(); } catch (e) {}
+  var tip = document.getElementById('humanReviewSavedTip');
+  if (tip) tip.textContent = '已保存：' + sel.value + '（' + new Date().toLocaleTimeString() + '）';
+  toast('人工复核标注已保存：' + sel.value);
+};
 
 // 风险等级 → 颜色（绿/黄/红）
 function riskColor(level) {
@@ -1629,11 +1823,12 @@ window.openRiskFilter = function () {
   openModal('modalRiskFilter');
 };
 window.setRiskFilter = function (lvl) {
-  window._riskFilter = lvl;
-  // 同步过滤节点（不删除记录，只隐藏显示）
+  window._riskFilter = lvl; // null=全部；'低风险/中等风险/高风险'；'__unreviewed__'=仅未人工复核
   syncNodes();
   closeModal('modalRiskFilter');
-  if (lvl) toast('已筛选：' + lvl + ' 样本节点');
+  if (lvl === '__unreviewed__') toast('已筛选：仅未人工复核样本');
+  else if (lvl) toast('已筛选：' + lvl + ' 样本节点');
+  else toast('已显示全部样本');
 };
 
 function toast(msg) {
@@ -1667,7 +1862,10 @@ function renderRecords() {
   }
   const typeLabel = (t) => t === 'ai' ? 'AIGC 生成嫌疑' : t === 'mil' ? '文本风险线索' : t === 'pol' ? '图文一致性核查' : '图文误导风险分析';
   const clsOf = (t) => t === 'ai' ? 'ai' : t === 'mil' ? 'mil' : t === 'pol' ? 'pol' : 'star';
+  var onlyUn = document.getElementById('recordOnlyUnreviewed');
+  var onlyUnreviewed = !!(onlyUn && onlyUn.checked);
   var list = records.slice().reverse().filter(function (r) {
+    if (onlyUnreviewed && r.humanReview) return false;
     if (!q) return true;
     var hay = ((r.targetName || '') + ' ' + (r.analysis || '') + ' ' + (r.risk_level || '') + ' ' + (r.sourceText || '')).toLowerCase();
     return hay.indexOf(q) !== -1;
@@ -1689,6 +1887,7 @@ function renderRecords() {
       <div class="record-info">
         <div class="record-title">${cleanName} <span class="type-tag ${clsOf(t)}">${typeLabel(t)}</span>
           <span class="type-tag" style="color:${lvColor};border-color:${lvColor};">${lv}</span>
+          <span class="type-tag" style="color:${r.humanReview ? '#4fe3ff' : 'rgba(255,255,255,.45)'};border-color:${r.humanReview ? '#4fe3ff' : 'rgba(255,255,255,.25)'};">${r.humanReview ? ('✅ 已人工标注：' + r.humanReview.tag) : '未标注'}</span>
         </div>
         <div class="record-time">提交时间：${new Date(r.time).toLocaleString()}</div>
         <div style="font-size:12px;color:#ccc;margin-top:6px;">
@@ -1946,6 +2145,36 @@ async function loadRecordsFromBackend() {
     }
   } catch (e) { /* 无后端时忽略 */ }
 }
+
+// ==================== 新增：融合策略 / 模型选择 / 动态网页抓取 配置 ====================
+(function initStrategySettings() {
+  var fusion = document.getElementById('setFusionStrategy');
+  var cmp = document.getElementById('setCompareModel');
+  var dyn = document.getElementById('setDynamicFetch');
+  var btn = document.getElementById('saveStrategyBtn');
+  if (!fusion || !btn) return;
+  try {
+    var cfg = JSON.parse(localStorage.getItem('strategy_cfg') || '{}');
+    if (cfg.fusion) fusion.value = cfg.fusion;
+    if (cfg.compareModel && cmp) cmp.value = cfg.compareModel;
+    if (cfg.dynamicFetch && dyn) dyn.checked = true;
+  } catch (e) {}
+  btn.addEventListener('click', function () {
+    var data = {
+      fusion: fusion.value,
+      compareModel: cmp ? cmp.value : 'lcmdce',
+      dynamicFetch: !!(dyn && dyn.checked)
+    };
+    localStorage.setItem('strategy_cfg', JSON.stringify(data));
+    if (data.fusion === 'weighted') {
+      alert('加权融合模式为预留项（待实现），当前仍按规则上调模式计算综合等级。');
+    }
+    if (data.dynamicFetch) {
+      alert('动态网页抓取为预留接口：需部署后端服务后才可用，当前仅抓取静态正文。');
+    }
+    toast('策略配置已保存');
+  });
+})();
 
 // 初始启动
 syncNodes();
