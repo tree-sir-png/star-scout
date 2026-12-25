@@ -252,9 +252,9 @@
   <div class="nav-menu">
     <div class="nav-item active" id="navDashboard">🛰️ 星图总控</div>
     <div class="nav-item" id="navSamples" onclick="openSamples()">📥 样本输入</div>
-    <div class="nav-item ai-mode" id="navAi">🤖 辅助研判分析</div>
     <div class="nav-item" onclick="openModal('modalRecords')">🗂️ 记录档案</div>
     <div class="nav-item" onclick="openModal('modalSettings')">⚙️ 系统设置</div>
+    <div class="nav-item" onclick="openRiskFilter()">🎯 风险筛选</div>
   </div>
   <button class="btn-scan-side" id="btnRandomScan">提交检测任务</button>
 </aside>
@@ -269,8 +269,11 @@
     <div class="brand-logo" style="color:var(--cyan);border-color:var(--cyan);box-shadow:0 0 12px rgba(79,227,255,.3);">◈</div>
   </div>
   <div class="nav-menu" style="padding:20px 10px;">
-    <div class="nav-item ai-mode" id="navMisinfo">📷 图文误导风险分析</div>
-    <div class="nav-item" id="navAigc">🤖 AIGC 生成嫌疑分析</div>
+    <div style="font-size:10px;color:rgba(150,200,235,.45);padding:4px 10px 2px;letter-spacing:.1em;">本地跨模态模型</div>
+    <div class="nav-item mil-mode" id="navMisinfo" style="border-left-color:transparent;">📷 图文误导风险分析 <span style="font-size:9px;opacity:.6;">（LCMD‑CE）</span></div>
+    <div class="nav-item" id="navPol2">🖼️ 图文一致性核查</div>
+    <div style="font-size:10px;color:rgba(150,200,235,.45);padding:12px 10px 2px;letter-spacing:.1em;">大模型辅助研判</div>
+    <div class="nav-item ai-mode" id="navAigc">🤖 AIGC 生成嫌疑分析 <span style="font-size:9px;opacity:.6;">（RoxyAI）</span></div>
     <div class="nav-item" id="navTextRisk">📝 文本风险线索研判</div>
   </div>
 </aside>
@@ -338,7 +341,14 @@
 <div class="modal-overlay" id="modalRecords" onclick="if(event.target===this)closeModal('modalRecords')">
   <div class="modal-content" style="max-width:860px;" onclick="event.stopPropagation()">
     <div class="modal-header"><span>检测记录档案</span><span class="modal-close" onclick="closeModal('modalRecords')">×</span></div>
-    <div class="modal-body" id="recordsList"></div>
+    <div class="modal-body">
+      <div style="display:flex;gap:8px;margin-bottom:10px;">
+        <input type="text" id="recordSearch" placeholder="搜索样本名称/文本/风险等级..." oninput="renderRecords()" style="flex:1;padding:8px;background:rgba(0,0,0,.4);border:1px solid var(--line);border-radius:4px;color:#fff;outline:none;">
+        <button class="nav-item" style="border:1px solid var(--line);" onclick="exportRecords()">导出档案</button>
+      </div>
+      <div id="recordsList"></div>
+      <div id="recordsPager" style="display:flex;justify-content:center;gap:8px;margin-top:12px;"></div>
+    </div>
   </div>
 </div>
 
@@ -363,6 +373,7 @@
           <button class="nav-item" style="border:1px solid var(--line);" onclick="fetchSampleUrl()">抓取</button>
         </div>
         <div id="sampleUrlInfo" style="font-size:11px;color:rgba(255,255,255,.45);margin-top:4px;"></div>
+<div style="font-size:10px;color:rgba(255,255,255,.32);margin-top:4px;">仅抓取公开网页正文，不做登录态获取。</div>
       </div>
       <div style="display:flex;gap:10px;margin-top:14px;">
         <button class="btn-scan-side" style="margin:0;flex:1;" id="btnSubmitSample" onclick="submitSample()">开始检测</button>
@@ -378,6 +389,7 @@
   <div class="modal-content" style="max-width:720px;">
     <div class="modal-header"><span id="reportTitle">检测报告</span><span class="modal-close" onclick="closeModal('modalReport')">×</span></div>
     <div class="modal-body">
+      <div style="font-size:11px;color:rgba(79,227,255,.8);margin-bottom:8px;">模型标识：轻量级跨模态模型 LCMD‑CE（本地图文检测）+ RoxyAI（大模型辅助研判）</div>
       <div id="reportMeta" style="font-size:12px;color:rgba(255,255,255,.5);margin-bottom:15px;"></div>
       <!-- ==================== 原有 RoxyAI 结果面板：保留（作为“RoxyAI 辅助研判结果”面板文本） ==================== -->
       <div id="roxyPanel">
@@ -388,7 +400,7 @@
 
       <!-- ==================== 新增：LCMD-CE 本地模型分析结果区块（增量，独立于上方面板） ==================== -->
       <div id="lcmdcePanel" style="margin-top:16px;border:1px solid rgba(79,227,255,.25);border-radius:6px;padding:14px 16px;background:rgba(0,20,40,.35);">
-        <div style="font-size:14px;color:#fff;letter-spacing:.05em;margin-bottom:10px;">🧬 LCMD-CE本地模型分析结果（图文跨模态检测）</div>
+        <div style="font-size:14px;color:#fff;letter-spacing:.05em;margin-bottom:10px;">🧬 轻量级跨模态模型 LCMD‑CE · 本地模型分析结果（图文跨模态检测）</div>
 
         <!-- 综合研判风险等级（前端展示用，规则由后端/前端同一逻辑计算） -->
         <div id="lcmdceRiskLine" style="font-size:13px;color:var(--amber);margin-bottom:10px;">综合研判风险等级：<span id="lcmdceRiskValue" style="color:#fff;font-weight:bold;">—</span></div>
@@ -416,10 +428,14 @@
       <div id="finalPanel" style="margin-top:14px;border:1px solid rgba(255,180,84,.35);border-radius:6px;padding:12px 16px;background:rgba(40,30,8,.35);">
         <div style="font-size:13px;color:var(--amber);margin-bottom:6px;">📊 综合研判结论</div>
         <div style="font-size:14px;color:#fff;">预警等级：<span id="finalRisk" style="font-weight:bold;font-size:18px;">—</span></div>
-        <div style="font-size:12px;color:rgba(255,255,255,.55);margin-top:6px;">融合两路结果（本地 LCMD‑CE + RoxyAI 辅助）给出最终预警等级。</div>
+        <div style="font-size:12px;color:rgba(255,255,255,.55);margin-top:6px;">融合规则：LCMD‑CE 图文误导风险概率 ≥0.7 → 高风险；≥0.4 → 中等风险；否则若 RoxyAI 判为 AIGC 嫌疑或文本高风险则上调一档；其余低风险。（阈值可在系统设置调参）</div>
         <div style="font-size:11px;color:#ff8080;margin-top:6px;">⚠ 仅辅助筛查，需人工复核。</div>
         <div id="reportMarksBtnWrap" style="margin-top:8px;display:none;">
           <button class="record-detail-btn" id="reportMarksBtn" onclick="openMarksFromReportFromReport()">查看标注视图</button>
+        </div>
+        <div style="margin-top:8px;">
+          <button class="record-detail-btn" onclick="exportReport()">导出报告 TXT</button>
+          <button class="record-detail-btn" style="margin-left:6px;" onclick="exportReportImage()">导出报告截图 PNG</button>
         </div>
       </div>
     </div>
@@ -754,14 +770,32 @@ window.fetchSampleUrl = async function () {
   const url = (input.value || '').trim();
   const v = validateSampleUrl(url);
   if (!v.ok) { info.textContent = '⚠ ' + v.msg; return; }
-  info.textContent = '正在抓取网页正文...';
+  info.textContent = '正在抓取网页正文（仅抓取公开网页正文，不做登录态获取）...';
   try {
-    // 说明：纯前端受 CORS 限制，使用 r.jina.ai 文本代理抓取（若不可用会提示手动粘贴）
-    const res = await fetch('https://r.jina.ai/' + url);
+    // ===== URL 抓取边界处理：超时 / 反爬 / 无正文 / 不可达 都有明确提示 =====
+    // 说明：纯前端受 CORS 限制，使用 r.jina.ai 文本代理抓取公开网页正文，不携带任何登录态 Cookie
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 15000);
+    let res;
+    try {
+      res = await fetch('https://r.jina.ai/' + url, { signal: controller.signal });
+    } catch (fe) {
+      clearTimeout(timer);
+      if (fe.name === 'AbortError') { info.textContent = '✗ 抓取超时（15s）：目标网页响应过慢或不可达，请直接粘贴正文'; return; }
+      throw fe;
+    }
+    clearTimeout(timer);
+    if (res.status === 403 || res.status === 401) {
+      info.textContent = '✗ 目标站点反爬/需要登录（HTTP ' + res.status + '），无法抓取公开正文，请直接粘贴文本'; return;
+    }
+    if (res.status === 404) { info.textContent = '✗ 链接不可达（HTTP 404），请检查 URL'; return; }
     if (!res.ok) throw new Error('HTTP ' + res.status);
     const text = (await res.text()).slice(0, 4000);
+    if (!text || text.trim().length < 20) {
+      info.textContent = '✗ 未提取到有效正文（可能为图片页/需登录/反爬），请直接粘贴文本'; return;
+    }
     document.getElementById('sampleText').value = sanitizeSampleText(text);
-    info.textContent = '✓ 已抓取正文（' + text.length + ' 字）';
+    info.textContent = '✓ 已抓取公开网页正文（' + text.length + ' 字，仅正文，不含登录态）';
   } catch (e) {
     info.textContent = '✗ 抓取失败：' + e.message + '（可直接粘贴文本）';
   }
@@ -876,10 +910,13 @@ function syncNodes() {
       pulse: Math.random() * Math.PI * 2,
       nodeType: t,
       riskLevel: lvl,
-      riskColor: ncolor
+      riskColor: ncolor,
+      hidden: window._riskFilter ? (lvl !== window._riskFilter) : false
     };
   });
   localStorage.setItem('star_records', JSON.stringify(records));
+  // 可选：有后端时同步到后端数据库；无后端/serve静态时忽略错误
+  try { if (typeof syncRecordsToBackend === 'function') syncRecordsToBackend(); } catch (e) {}
 }
 
 // 交互事件
@@ -891,6 +928,7 @@ window.addEventListener('mousemove', (e) => {
 
   let found = null;
   for (let n of nodes) {
+    if (n.hidden) continue;
     const dx = mouse.x - n.x; const dy = mouse.y - n.y;
     if (Math.sqrt(dx*dx + dy*dy) < n.radius + 20) { found = n; break; }
   }
@@ -955,6 +993,7 @@ function draw(now) {
 
   if (currentState === STATE_OVERVIEW) {
     nodes.forEach(n => {
+      if (n.hidden) return;
       n.pulse += 0.02;
       const glow = (Math.sin(n.pulse) + 1) * 0.5;
       const t = n.nodeType || 'star';
@@ -1039,7 +1078,18 @@ function draw(now) {
       ctx.strokeStyle = 'rgba(79,227,255,0.2)'; ctx.setLineDash([5,5]); ctx.stroke(); ctx.setLineDash([]);
     }
 
-    if (scanTimer > 3.5) { currentState = STATE_REPORT; showReport(warpTarget); }
+    // ===== 新增：扫描中的进度/双路状态文字（大屏演示更直观） =====
+    ctx.save();
+    ctx.font = '14px "Segoe UI", "Microsoft YaHei", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = 'rgba(207,228,255,.9)';
+    ctx.fillText('正在执行双路检测：本地 LCMD‑CE 跨模态推理 + RoxyAI 辅助研判…', cx, cy + baseR * 2.2);
+    ctx.font = '12px "Segoe UI", "Microsoft YaHei", sans-serif';
+    ctx.fillStyle = 'rgba(140,200,235,.65)';
+    var pct = Math.min(99, Math.round((scanTimer / 3.5) * 100));
+    ctx.fillText('进度 ' + pct + '%  ·  图片仅送入本地模型，RoxyAI 仅接收文本', cx, cy + baseR * 2.5);
+    ctx.restore();
+    if (scanTimer > 3.5) { currentState = STATE_OVERVIEW; warpTarget = null; scanTimer = 0; }
   }
   requestAnimationFrame(draw);
 }
@@ -1146,6 +1196,9 @@ async function scanStar(acc, button) {
   // 若有用户提交的样本文本/图片，用它作为检测样本（否则随机占位样本）
   const sampleText = sanitizeSampleText(window.__sampleText || '');
   const sampleBlob = window.__sampleBlob || null;
+  // ===== 扫描动画：进入扫描状态（星空扫描+进度环） =====
+  currentState = STATE_SCANNING;
+  scanTimer = 0;
 
   try {
     // ==================== 新增：优先走后端并行接口（如有后端）；否则回退现有直连逻辑 ====================
@@ -1244,6 +1297,8 @@ async function scanStar(acc, button) {
     localStorage.setItem('star_records', JSON.stringify(records));
     syncNodes();
     renderRecords();
+    currentState = STATE_OVERVIEW;
+    showReport(newRecord);
   } catch (e) {
     alert('扫描失败：' + e.message);
   }
@@ -1393,6 +1448,9 @@ async function scanSpecial(modeKey, acc, button) {
     localStorage.setItem('star_records', JSON.stringify(records));
     syncNodes();
     renderRecords();
+    // 专项/辅助研判完成后展示检测报告
+    currentState = STATE_OVERVIEW;
+    showReport(newRecord);
   } catch (e) {
     alert(mode.label + '失败：' + e.message);
   }
@@ -1441,7 +1499,7 @@ function setMode(modeKey) {
   document.querySelectorAll('.nav-item').forEach(el => el.classList.remove('active'));
   const nav = document.getElementById(mode.nav);
   if (nav) nav.classList.add('active');
-  var rightMap = { star: 'navMisinfo', ai: 'navAigc', mil: 'navTextRisk', pol: 'navTextRisk' };
+  var rightMap = { star: 'navMisinfo', ai: 'navAigc', mil: 'navTextRisk', pol: 'navPol2' };
   var rn = document.getElementById(rightMap[modeKey]);
   if (rn) rn.classList.add('active');
 
@@ -1464,7 +1522,7 @@ function setMode(modeKey) {
 }
 
 document.getElementById('navDashboard').addEventListener('click', () => setMode('star'));
-document.getElementById('navAi').addEventListener('click', () => setMode('ai'));
+
 // 右侧跨模态导航（新 id）
 var _navMisinfo = document.getElementById('navMisinfo');
 if (_navMisinfo) _navMisinfo.addEventListener('click', () => setMode('star'));
@@ -1472,6 +1530,9 @@ var _navAigc = document.getElementById('navAigc');
 if (_navAigc) _navAigc.addEventListener('click', () => setMode('ai'));
 var _navTextRisk = document.getElementById('navTextRisk');
 if (_navTextRisk) _navTextRisk.addEventListener('click', () => setMode('mil'));
+// 右侧：图文一致性核查
+var _navPol2 = document.getElementById('navPol2');
+if (_navPol2) _navPol2.addEventListener('click', () => setMode('pol'));
 
 /* =========================================================
    9. 报告与档案列表
@@ -1562,15 +1623,61 @@ function renderLcmdcePanel(record) {
   if (n) n += ' · 仅辅助筛查，需人工复核';
   note.textContent = n;
 }
+// ==================== 新增：星点风险等级筛选（大屏演示定位样例） ====================
+window._riskFilter = null; // null=全部, '低风险'/'中等风险'/'高风险'
+window.openRiskFilter = function () {
+  openModal('modalRiskFilter');
+};
+window.setRiskFilter = function (lvl) {
+  window._riskFilter = lvl;
+  // 同步过滤节点（不删除记录，只隐藏显示）
+  syncNodes();
+  closeModal('modalRiskFilter');
+  if (lvl) toast('已筛选：' + lvl + ' 样本节点');
+};
+
+function toast(msg) {
+  var t = document.getElementById('toastTip');
+  if (!t) {
+    t = document.createElement('div');
+    t.id = 'toastTip';
+    t.style.cssText = 'position:fixed;left:50%;top:72px;transform:translateX(-50%);z-index:3000;padding:8px 16px;border-radius:6px;background:rgba(8,18,34,.95);border:1px solid rgba(79,227,255,.4);color:#cfe4ff;font-size:12px;box-shadow:0 6px 20px rgba(0,0,0,.6);display:none;';
+    document.body.appendChild(t);
+  }
+  t.textContent = msg;
+  t.style.display = 'block';
+  clearTimeout(window._toastTimer);
+  window._toastTimer = setTimeout(function () { t.style.display = 'none'; }, 2200);
+}
+
+window.__recordPage = 1;
+var RECORDS_PER_PAGE = 5;
+
 function renderRecords() {
   const el = document.getElementById('recordsList');
+  const pager = document.getElementById('recordsPager');
+  if (!el) return;
+  var q = '';
+  var searchEl = document.getElementById('recordSearch');
+  if (searchEl) q = (searchEl.value || '').trim().toLowerCase();
   if (records.length === 0) {
     el.innerHTML = '<div style="color:rgba(255,255,255,.5);">暂无历史记录，请先提交检测任务。</div>';
+    if (pager) pager.innerHTML = '';
     return;
   }
   const typeLabel = (t) => t === 'ai' ? 'AIGC 生成嫌疑' : t === 'mil' ? '文本风险线索' : t === 'pol' ? '图文一致性核查' : '图文误导风险分析';
   const clsOf = (t) => t === 'ai' ? 'ai' : t === 'mil' ? 'mil' : t === 'pol' ? 'pol' : 'star';
-  el.innerHTML = records.slice().reverse().map(r => {
+  var list = records.slice().reverse().filter(function (r) {
+    if (!q) return true;
+    var hay = ((r.targetName || '') + ' ' + (r.analysis || '') + ' ' + (r.risk_level || '') + ' ' + (r.sourceText || '')).toLowerCase();
+    return hay.indexOf(q) !== -1;
+  });
+  var totalPages = Math.max(1, Math.ceil(list.length / RECORDS_PER_PAGE));
+  if (window.__recordPage > totalPages) window.__recordPage = totalPages;
+  var page = window.__recordPage;
+  var pageList = list.slice((page - 1) * RECORDS_PER_PAGE, page * RECORDS_PER_PAGE);
+
+  el.innerHTML = pageList.map(r => {
     const t = r.type || 'star';
     const cleanName = String(r.targetName || '').replace(/^(AI生成情况分析|AI生成分析|涉军情况分析|政治不当言论分析)\s*·\s*/, '');
     const l = r.lcmdce_result || null;
@@ -1594,8 +1701,80 @@ function renderRecords() {
       </div>
     </div>`;
   }).join('');
+
+  if (pager) {
+    if (totalPages <= 1) { pager.innerHTML = ''; }
+    else {
+      pager.innerHTML =
+        '<button class="record-detail-btn" ' + (page <= 1 ? 'disabled style="opacity:.4;"' : 'onclick="window.__recordPage=' + (page - 1) + ';renderRecords()"') + '>上一页</button>' +
+        '<span style="font-size:12px;color:rgba(255,255,255,.5);align-self:center;">第 ' + page + ' / ' + totalPages + ' 页</span>' +
+        '<button class="record-detail-btn" ' + (page >= totalPages ? 'disabled style="opacity:.4;"' : 'onclick="window.__recordPage=' + (page + 1) + ';renderRecords()"') + '>下一页</button>';
+    }
+  }
 }
 
+// 导出档案（JSON 文件；报告可另存/截图）
+window.exportRecords = function () {
+  try {
+    var data = JSON.stringify(records, null, 2);
+    var blob = new Blob([data], { type: 'application/json' });
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'star-scout-records-' + new Date().toISOString().slice(0, 10) + '.json';
+    document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    toast('档案已导出 JSON 文件');
+  } catch (e) { alert('导出失败：' + e.message); }
+};
+
+// 生成报告文本（用于导出/存档）
+function buildReportText(r) {
+  var l = r.lcmdce_result || {};
+  return [
+    '星探检测报告（仅辅助筛查，需人工复核）',
+    '样本：' + (r.targetName || ''),
+    '提交时间：' + new Date(r.time).toLocaleString(),
+    '综合预警等级：' + (r.risk_level || '—'),
+    '',
+    '【LCMD‑CE 本地跨模态检测结果】',
+    '图文一致性得分：' + (l.consistency_score != null ? l.consistency_score.toFixed(2) : '—') + '（0 严重错配 ~ 1 高度匹配）',
+    '图文误导风险概率：' + (l.mislead_risk != null ? l.mislead_risk.toFixed(2) : '—') + '（0 低 ~ 1 高）',
+    '可用性：' + (r.lcmdce_available === false ? '本地推理模块异常' : '正常'),
+    '',
+    '【RoxyAI 辅助研判结果】',
+    'AIGC 嫌疑：' + (r.aigc_suspect ? '疑似' : '未见明显嫌疑'),
+    '文本风险线索：' + (r.text_risk_tip || '（见正文）'),
+    '可用性：' + (r.roxyai_available === false ? '大模型辅助研判不可用' : '正常'),
+    '',
+    '【研判正文】',
+    r.analysis || '（无）'
+  ].join('\n');
+}
+
+// 报告导出（下载 txt）
+window.exportReport = function () {
+  var r = records.find(function (x) { return x.id === window.__currentReportId; });
+  if (!r) return alert('没有可导出的报告');
+  var blob = new Blob([buildReportText(r)], { type: 'text/plain;charset=utf-8' });
+  var a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'star-scout-report-' + r.id + '.txt';
+  document.body.appendChild(a); a.click(); document.body.removeChild(a);
+  toast('报告已导出为 TXT');
+};
+
+// 报告截图导出（PNG）
+window.exportReportImage = async function () {
+  var modal = document.getElementById('modalReport');
+  if (!modal) return;
+  try {
+    var canvas = await html2canvas(document.getElementById('modalReport').querySelector('.modal-content'), { backgroundColor: '#040c1a', scale: 2 });
+    var a = document.createElement('a');
+    a.href = canvas.toDataURL('image/png');
+    a.download = 'star-scout-report-' + Date.now() + '.png';
+    document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    toast('报告截图已导出 PNG');
+  } catch (e) { alert('导出截图失败：' + e.message); }
+};
 // 删除单条历史记录
 window.deleteRecordById = function (id) {
   if (!confirm('确定删除这条历史记录吗？删除后不可恢复。')) return;
@@ -1603,6 +1782,8 @@ window.deleteRecordById = function (id) {
   localStorage.setItem('star_records', JSON.stringify(records));
   syncNodes();
   renderRecords();
+  // 同步后端数据库删除（无后端时静默忽略）
+  try { fetch('/api/records/' + id, { method: 'DELETE' }).catch(function () {}); } catch (e) {}
   const modal = document.getElementById('modalRecords');
   if (modal) modal.classList.add('show');
 };
@@ -1739,11 +1920,39 @@ document.getElementById('markCancelBtn').addEventListener('click', closeMarkView
   });
 })();
 
+// ==================== 新增：档案持久化（可选后端同步；后端不存在时仅用 localStorage） ====================
+async function syncRecordsToBackend() {
+  try {
+    await fetch('/api/records', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ records: records })
+    });
+  } catch (e) { /* 无后端时忽略，localStorage 已保存 */ }
+}
+async function loadRecordsFromBackend() {
+  try {
+    var res = await fetch('/api/records');
+    if (!res.ok) return;
+    var data = await res.json();
+    if (data && Array.isArray(data.records) && data.records.length) {
+      // 合并：本地已有的保留，后端多的补上（按 id 去重）
+      var have = {};
+      records.forEach(function (r) { have[r.id] = true; });
+      data.records.forEach(function (r) { if (!have[r.id]) records.push(r); });
+      localStorage.setItem('star_records', JSON.stringify(records));
+      syncNodes();
+      renderRecords();
+    }
+  } catch (e) { /* 无后端时忽略 */ }
+}
+
 // 初始启动
 syncNodes();
 updateAccUI();
 setMode('star');
 renderRecords();
+loadRecordsFromBackend();
 </script>
 </body>
 </html>
